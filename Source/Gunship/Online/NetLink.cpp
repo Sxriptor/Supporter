@@ -92,6 +92,8 @@ void ANetLink::EndPlay(const EEndPlayReason::Type Reason)
 		Hub->OnSquadMissile.RemoveAll(this);
 		Hub->OnRadio.RemoveAll(this);
 		Hub->OnPickup.RemoveAll(this);
+		Hub->OnMark.RemoveAll(this);
+		Hub->OnSay.RemoveAll(this);
 	}
 	Super::EndPlay(Reason);
 }
@@ -152,6 +154,8 @@ void ANetLink::Listen(UGunshipHub& Hub)
 	Hub.OnSquadMissile.AddUObject(this, &ANetLink::HandleSquadMissile);
 	Hub.OnRadio.AddUObject(this, &ANetLink::HandleRadio);
 	Hub.OnPickup.AddUObject(this, &ANetLink::HandlePickup);
+	Hub.OnMark.AddUObject(this, &ANetLink::HandleMark);
+	Hub.OnSay.AddUObject(this, &ANetLink::HandleSay);
 }
 
 void ANetLink::ShareMission(const UGunshipHub& Hub)
@@ -283,6 +287,16 @@ void ANetLink::HandleRadio(FName Line)
 void ANetLink::HandlePickup(bool bLeft)
 {
 	SendPickup(bLeft);
+}
+
+void ANetLink::HandleMark(const FVector& Where)
+{
+	SendMark(Where);
+}
+
+void ANetLink::HandleSay(const FText& Speaker, const FText& Words, float Seconds)
+{
+	SendSay(Speaker.ToString(), Words.ToString(), Seconds);
 }
 
 // ---- A guest shows
@@ -453,6 +467,22 @@ void ANetLink::SendPickup_Implementation(bool bLeft)
 	if (UGunshipHub* Hub = GuestHub())
 	{
 		Hub->OnPickup.Broadcast(bLeft);
+	}
+}
+
+void ANetLink::SendMark_Implementation(FVector_NetQuantize Where)
+{
+	if (UGunshipHub* Hub = GuestHub())
+	{
+		Hub->Mark(Where);
+	}
+}
+
+void ANetLink::SendSay_Implementation(const FString& Speaker, const FString& Words, float Seconds)
+{
+	if (UGunshipHub* Hub = GuestHub())
+	{
+		Hub->Say(FText::FromString(Speaker), FText::FromString(Words), Seconds);
 	}
 }
 

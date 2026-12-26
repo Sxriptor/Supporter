@@ -131,6 +131,8 @@ private:
 	void HandleSquadMissile(const FVector& From, APlaneBase* Prey);
 	void HandleRadio(FName Line);
 	void HandlePickup(bool bLeft);
+	void HandleMark(const FVector& Where);
+	void HandleSay(const FText& Speaker, const FText& Words, float Seconds);
 
 	//~ Guest
 	void ShowMission(UGunshipHub& Hub, float DeltaSeconds);
@@ -148,6 +150,8 @@ private:
 	UFUNCTION(NetMulticast, Reliable) void SendSquadMissile(FVector_NetQuantize From, APlaneBase* Prey, FVector_NetQuantize PreyAt);
 	UFUNCTION(NetMulticast, Reliable) void SendRadio(FName Line);
 	UFUNCTION(NetMulticast, Reliable) void SendPickup(bool bLeft);
+	UFUNCTION(NetMulticast, Reliable) void SendMark(FVector_NetQuantize Where);
+	UFUNCTION(NetMulticast, Reliable) void SendSay(const FString& Speaker, const FString& Words, float Seconds);
 	UFUNCTION() void OnRep_Houses() { bHousesChanged = true; }
 
 	UPROPERTY(Replicated) FName PlaceId;

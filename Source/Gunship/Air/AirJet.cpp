@@ -40,7 +40,7 @@ void AAirFlight::FlyJet(const FAirCommand& I,float Dt,FRotator& R,const FVector&
 {
 	Throttle = FMath::Clamp(Throttle+I.Forward*Dt*.48f,0.f,1.f);
 	EnginePower = FMath::FInterpTo(EnginePower,I.bBoost ? 1.65 : double(Throttle),Dt,1.25);
-	const double Home = FMath::Clamp((At.Size2D()-136000)/42000,0.,1.);
+	const double Home = FMath::Clamp((At.Size2D()-(GetController() ? 260000 : 136000))/42000,0.,1.);
 	bReturning = Home>.1;
 	const double Delta = FMath::FindDeltaAngleDegrees(R.Yaw,(-At).Rotation().Yaw);
 	const double Authority = FMath::Clamp((Airspeed-6500)/5600,.28,1.);

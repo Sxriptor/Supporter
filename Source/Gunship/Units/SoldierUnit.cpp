@@ -652,6 +652,11 @@ void ASoldierUnit::Live(float Dt)
 	}
 
 	Walk(Dt);
+	CarriedFor = FMath::Max(CarriedFor - Dt, 0.f);
+	if (CarriedFor > 0.f)
+	{
+		Speed = CarriedSpeed;
+	}
 	Pose(Dt);
 	// Last: a shot can end the mission and this soldier with it
 	Fight(Dt);
@@ -740,6 +745,18 @@ void ASoldierUnit::Pose(float Dt)
 	const bool bLow = !bZombie && Speed < 60.f && DiveFor <= 0.f && AimFor <= 0.f && ((bFighting && Number % 3 != 0) || Stress > 0.7f);
 	Crouch = FMath::FInterpConstantTo(Crouch, bLow ? 1.f : 0.f, Dt, 3.5f);
 	Prone = FMath::FInterpConstantTo(Prone, DiveFor > 0.f ? 1.f : 0.f, Dt, 3.f);
+
+	if (Headlamp)
+	{
+		// Night vision makes a lamp a white hole in the picture. The tube turns itself down, so to speak
+		const UGunshipHub* LampHub = UGunshipHub::Get(this);
+		const bool bTube = LampHub && LampHub->Plane && LampHub->Plane->GetView().Vision == EVision::Night;
+		const float Want = bTube ? 45.f : 1600.f;
+		if (!FMath::IsNearlyEqual(Headlamp->Intensity, Want))
+		{
+			Headlamp->SetIntensity(Want);
+		}
+	}
 
 	Stride += Speed * Dt / 48.f;
 	const float Fast = FMath::Clamp(Speed / 500.f, 0.f, 1.f);

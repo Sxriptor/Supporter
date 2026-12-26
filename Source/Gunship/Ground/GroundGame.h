@@ -9,6 +9,9 @@ class AGroundGunner;
 class AGroundPawn;
 class AGroundProps;
 class SGroundHud;
+class APlayerController;
+class AUnitBase;
+enum class EStrikeAnswer : uint8;
 class SWidget;
 
 /**
@@ -22,6 +25,10 @@ class UGroundGame : public UTickableWorldSubsystem
 
 public:
 	static bool IsWanted();
+	/** The same for a guest, who chooses in the menu while the host plays. */
+	static bool IsWanted(const UObject* Context);
+	/** Host: a player on the ground wants something shot. */
+	EStrikeAnswer AskStrike(int32 Gun, const FVector& Where);
 
 	virtual void Deinitialize() override;
 	virtual void Tick(float DeltaTime) override;
@@ -32,6 +39,17 @@ protected:
 
 private:
 	void Begin();
+	/** On a guest's PC: the host has made us a soldier. */
+	void BeginAsGuest(AGroundPawn& Mine);
+	void ShowHud();
+	/** Host: out of the plane and into the squad, whoever asked for it. */
+	void SeatGuests();
+	bool SeatGuest(APlayerController& Guest);
+	/** Somebody of the squad whom no player is yet. */
+	AUnitBase* FindBody() const;
+	bool HasHumanGunner() const;
+	/** Test runs: -GroundDie=20 kills the soldier of every guest this often, to see them come back as the next. */
+	float DieIn = 0.f;
 	/** The gunner's overlay makes no sense down here. */
 	void HideGunnerHud();
 	/** The light and the sensor picture are set up for a camera 1.5 km away. */

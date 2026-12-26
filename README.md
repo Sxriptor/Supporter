@@ -51,7 +51,7 @@ ROLE in the menu decides who you are in the same mission. The menu's CONTROLS pa
 | Gunner | aim the three guns of the gunship |
 | Helicopter | fly low over the squad with a gun and rockets |
 | Jet | make fast passes with a gun, rockets and a heat-seeking missile |
-| Squad | are one of the soldiers, and mark targets for the gunship. Not online yet |
+| Squad | are one of the soldiers, and mark targets for the gunship. If you die you go on as the next one |
 
 WINGMAN gives you a helicopter or jet flown by the computer. The enemy has some too.
 
@@ -59,7 +59,7 @@ Friendly soldiers wear a strobe that blinks once a second. If it blinks, do not 
 
 ## Play with friends
 
-Up to four players over the same squad, each as gunner, helicopter or jet, in any mix. If one of you is shot down, the mission is lost.
+Up to four players over the same squad, each as gunner, helicopter, jet or a soldier of the squad, in any mix. Choose your role before you join. If one of you is shot down, the mission is lost.
 Everybody needs the same version of the game.
 
 The host:
@@ -76,7 +76,8 @@ To try it on one PC: `Tools\net.ps1 -HostArgs '-Place=outpost -Day -AutoFire' -G
 ## Missions and extras
 
 - MISSION in the menu: ESCORT (hold each checkpoint), EYES AHEAD (scout the marked places first), DEAD AIR (guard the radio team while it
-  sends), AIR OPS (a task of its own for gunship, helicopter and jet).
+  sends), AIR OPS (a task of its own for gunship, helicopter and jet). For pilots only: ONE SEAT LEFT (helicopter: seven people to rescue, four seats,
+  you choose who goes first) and LAST LIGHT (jet: photograph two of three strips before the sun is down).
 - ENEMIES: MILITARY or ZOMBIES, always at night. Towns with water have patrol boats.
 - `[` and `]` open the helmet camera of a squad man on the left or right. The same key closes it.
 

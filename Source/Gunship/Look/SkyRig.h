@@ -23,6 +23,8 @@ class ASkyRig : public AActor
 
 public:
 	ASkyRig();
+	/** By day: 0 as always, 1 the sun is nearly down. */
+	void SetDusk(float Part);
 
 protected:
 	virtual void BeginPlay() override;

@@ -4,6 +4,7 @@
 #include "Components/InputComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Ground/GroundGame.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Online/OnlineGame.h"
@@ -54,10 +55,14 @@ void AGunshipPlayerController::PlayerTick(float DeltaTime)
 	Super::PlayerTick(DeltaTime);
 	if (Helmet) Helmet->Tick(*this, DeltaTime, Menu.IsValid());
 	// Chosen in the menu of a guest, while waiting for the host
-	if (GetNetMode() == NM_Client && UAirSession::GetWish() != SentWish)
+	if (GetNetMode() == NM_Client && IsLocalController())
 	{
-		SentWish = UAirSession::GetWish();
-		ServerWish(static_cast<uint8>(SentWish));
+		const int32 Wish = UGroundGame::IsWanted(this) ? 3 : UAirSession::GetWish();
+		if (Wish != SentWish)
+		{
+			SentWish = Wish;
+			ServerWish(static_cast<uint8>(SentWish));
+		}
 	}
 }
 
@@ -99,10 +104,10 @@ void AGunshipPlayerController::ClientPlace_Implementation(FName Id, int32 Index,
 
 void AGunshipPlayerController::ServerWish_Implementation(uint8 Wish)
 {
-	AirWish = FMath::Min<uint8>(Wish, 2);
+	AirWish = FMath::Min<uint8>(Wish, 3);
 	if (UAirSession* Air = GetWorld()->GetSubsystem<UAirSession>())
 	{
-		// For somebody who comes in the middle of the mission
+		// For somebody who comes in the middle of the mission. Soldiers are UGroundGame's business
 		Air->SeatPlayer(*this);
 	}
 }

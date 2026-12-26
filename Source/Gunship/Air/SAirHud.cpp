@@ -383,9 +383,33 @@ void SAirHud::DrawMarks(FSensorPaint& Pen, const FEye& Eye, const UGunshipHub& H
 		}
 		const FVector2f At = Middle + Dir * FVector2f(430.f, 300.f), Side(-Dir.Y, Dir.X);
 		Pen.Path({At - Dir * 12.f + Side * 9.f, At, At - Dir * 12.f - Side * 9.f}, 2.2f, Color);
-		Pen.Text(At.X - Dir.X * 30.f, At.Y - Dir.Y * 26.f - 8.f, Name, Small, .5f, Color);
+		Pen.Text(At.X - Dir.X * (30.f + 32.f * FMath::Abs(Dir.X)), At.Y - Dir.Y * 26.f - 8.f, Name, Small, .5f, Color);
 	};
 	const auto OnScreen = [&Pen](const FVector2f& P) { return P.X > 30.f && P.Y > 30.f && P.X < Pen.Size.X - 30.f && P.Y < Pen.Size.Y - 30.f; };
+	const auto Mark = [&](const FVector& Place, const FString& Name, const FLinearColor& Color)
+	{
+		FVector2f At;
+		if (See(Pen, Eye, Place, At) && OnScreen(At))
+		{
+			Ring(Pen, At, 15.f, 2.4f, Color);
+			Pen.Box(At.X - 1.5f, At.Y - 1.5f, 3.f, 3.f, Color);
+			Pen.Text(At.X, At.Y + 20.f, Name, Small, .5f, Color);
+		}
+		else
+		{
+			Pointer(Place, Name, Color);
+		}
+	};
+	const FString Task = Hub.Objective.ToString();
+	const bool bRescue = Task.StartsWith(TEXT("Rescue"));
+	if (!Hub.ObjectivePlace.IsZero() && (bRescue || Task.StartsWith(TEXT("Photo")) || Task.StartsWith(TEXT("Air "))))
+	{
+		Mark(Hub.ObjectivePlace, FString::Printf(TEXT("GOAL %.1f KM"), FVector::Dist(Hub.ObjectivePlace, Here) * .00001), Amber);
+	}
+	if (Me.GetWorld()->GetTimeSeconds() - Hub.MarkAt < 12.0)
+	{
+		Mark(Hub.MarkPlace, FString::Printf(TEXT("TARGET MARK %.1f"), FVector::Dist(Hub.MarkPlace, Here) * .00001), Red);
+	}
 
 	for (TActorIterator<AAirFlight> It(Me.GetWorld()); It; ++It)
 	{
@@ -432,7 +456,11 @@ void SAirHud::DrawMarks(FSensorPaint& Pen, const FEye& Eye, const UGunshipHub& H
 		}
 		const FString Name = FString::Printf(TEXT("SQUAD %.1f KM"), FVector::Dist(Squad, Here) * .00001);
 		FVector2f At;
-		if (See(Pen, Eye, Squad + FVector(0, 0, 900), At) && OnScreen(At))
+		if (bRescue)
+		{
+			// Spread over the town, the middle of them means nothing
+		}
+		else if (See(Pen, Eye, Squad + FVector(0, 0, 900), At) && OnScreen(At))
 		{
 			Pen.Text(At.X, At.Y - 24.f, Name, Small, .5f, Cyan);
 		}
@@ -530,6 +558,14 @@ void SAirHud::DrawMap(FSensorPaint& Pen, const FPane& Pane, const UGunshipHub& H
 		if (bIn)
 		{
 			Ring(Pen, P, 6.f, 1.4f, White);
+		}
+	}
+	if (Me.GetWorld()->GetTimeSeconds() - Hub.MarkAt < 12.0)
+	{
+		const FVector2f P = Spot(Hub.MarkPlace, bIn);
+		if (bIn)
+		{
+			Ring(Pen, P, 5.f, 2.f, Red);
 		}
 	}
 	for (TActorIterator<AAirFlight> It(Me.GetWorld()); It; ++It)

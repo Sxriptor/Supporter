@@ -15,6 +15,8 @@
 #include "GameFramework/DamageType.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
+#include "GameFramework/PlayerState.h"
+#include "Ground/GroundGame.h"
 #include "Ground/GroundGunner.h"
 #include "Ground/GroundModels.h"
 #include "Gunship.h"
@@ -60,6 +62,12 @@ namespace GroundPawnLocal
 	{
 		return Kind == EUnitKind::Rifleman || Kind == EUnitKind::Rocketeer || Kind == EUnitKind::MissileTeam;
 	}
+
+	bool IsHeadShot(const FHitResult& Hit)
+	{
+		const FBox Bounds = Hit.GetComponent() ? Hit.GetComponent()->Bounds.GetBox() : FBox(ForceInit);
+		return Bounds.IsValid && Hit.ImpactPoint.Z > FMath::Lerp(Bounds.Min.Z, Bounds.Max.Z, 0.8);
+	}
 }
 
 AGroundPawn::AGroundPawn()
@@ -86,6 +94,10 @@ AGroundPawn::AGroundPawn()
 	Legs->MaxStepHeight = 55.f;
 	Legs->SetWalkableFloorAngle(52.f);
 	Legs->bCanWalkOffLedgesWhenCrouching = true;
+	// Online everybody is where their own PC says: running and aiming change the speed, and being pulled back feels awful
+	Legs->bIgnoreClientMovementErrorChecksAndCorrection = true;
+	Legs->bServerAcceptClientAuthoritativePosition = true;
+	bAlwaysRelevant = true;
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Capsule);
@@ -103,6 +115,8 @@ AGroundPawn::AGroundPawn()
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetCanEverAffectNavigation(false);
 		Part->CastShadow = false;
+		// The others see the borrowed soldier
+		Part->SetOnlyOwnerSee(true);
 		return Part;
 	};
 	RiflePart = MakePart(TEXT("Rifle"), Hands);
@@ -217,10 +231,22 @@ void AGroundPawn::Become(AUnitBase* Unit)
 		return;
 	}
 	// The body stays hidden until now: the camera was lying in it
-	ShowStandIn(true);
+	const bool bMine = IsLocallyControlled();
+	if (bMine)
+	{
+		ShowStandIn(true);
+	}
 	StandIn = Unit;
-	if (HasAuthority()) HelmetLink = Unit;
-	ShowStandIn(false);
+	if (HasAuthority())
+	{
+		HelmetLink = Unit;
+		bWaitsForGuest = IsForGuest();
+	}
+	if (bMine)
+	{
+		ShowStandIn(false);
+	}
+	bAboard = false;
 	bDown = false;
 	DownFor = 0.f;
 	bPistol = FParse::Param(FCommandLine::Get(), TEXT("Pistol"));
@@ -259,7 +285,7 @@ AUnitBase* AGroundPawn::FindNext() const
 		{
 			const double Way = Unit ? FVector::Dist(Unit->GetActorLocation(), GetActorLocation()) : 0.0;
 			// Whoever is on board stays there
-			if (Unit && Unit->IsAlive() && !Unit->IsHidden() && Unit != StandIn.Get() && Way < Nearest)
+			if (Unit && Unit->IsAlive() && !Unit->IsHidden() && Unit != StandIn.Get() && Way < Nearest && !IsTaken(*Unit, this))
 			{
 				Best = Unit;
 				Nearest = Way;
@@ -274,6 +300,24 @@ FVector AGroundPawn::GetFeet() const
 	return GetActorLocation() - FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 }
 
+bool AGroundPawn::IsForGuest() const
+{
+	const APlayerController* Player = HasAuthority() ? Cast<APlayerController>(GetController()) : nullptr;
+	return Player && !Player->IsLocalController();
+}
+
+bool AGroundPawn::IsTaken(const AUnitBase& Unit, const AGroundPawn* But)
+{
+	for (TActorIterator<AGroundPawn> It(Unit.GetWorld()); It; ++It)
+	{
+		if (*It != But && It->HelmetUnit() == &Unit)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool AGroundPawn::CanAct() const
 {
 	return !bDown && !bAboard && StandIn.IsValid();
@@ -285,8 +329,11 @@ void AGroundPawn::Die()
 	DownFor = 0.f;
 	Hands->SetVisibility(false, true);
 	GetCharacterMovement()->DisableMovement();
-	Sounds.Play(this, EGroundSound::Hurt, 1.f, 0.7f);
-	UE_LOG(LogGunship, Log, TEXT("Ground: the player went down"));
+	if (IsLocallyControlled())
+	{
+		Sounds.Play(this, EGroundSound::Hurt, 1.f, 0.7f);
+	}
+	UE_LOG(LogGunship, Log, TEXT("Ground: %s went down"), IsForGuest() ? TEXT("a guest") : TEXT("the player"));
 	Snap(TEXT("down"));
 }
 
@@ -319,6 +366,11 @@ void AGroundPawn::AfterMove(float DeltaSeconds)
 	{
 		return;
 	}
+	// A guest does not know their soldier yet
+	if (!HasAuthority() && !StandIn.IsValid() && !HelmetLink.IsValid())
+	{
+		return;
+	}
 	if (!Unit || !Unit->IsAlive())
 	{
 		// Killed. After the end of the mission the units may just be gone
@@ -343,6 +395,11 @@ void AGroundPawn::AfterMove(float DeltaSeconds)
 		return;
 	}
 
+	if (bWaitsForGuest)
+	{
+		// It fights on by itself so long
+		return;
+	}
 	FVector Feet = GetFeet();
 	if (Hub->Place && Hub->Place->IsReady())
 	{
@@ -359,6 +416,7 @@ void AGroundPawn::AfterMove(float DeltaSeconds)
 	const double Low = 1.0 - FMath::Clamp((EyeHeight - GroundPawnLocal::CrouchedEyes) / (GroundPawnLocal::StandingEyes - GroundPawnLocal::CrouchedEyes), 0.f, 1.f);
 	const FVector Root = Feet - FVector(0.0, 0.0, GroundPawnLocal::CrouchSink * Low);
 	Unit->SetActorLocationAndRotation(Root, FRotator(0.0, GetActorRotation().Yaw, 0.0));
+	Unit->Carry(static_cast<float>(GetVelocity().Size2D()));
 	// From just below the lowest place the unit looks from to just above the highest
 	Blindfold->SetWorldLocation(Root + FVector(0.0, 0.0, 167.0));
 	if (Hub->bZombies)
@@ -368,7 +426,7 @@ void AGroundPawn::AfterMove(float DeltaSeconds)
 	}
 
 	const float Health = Unit->GetHealth();
-	if (Health < LastHealth - 0.02f)
+	if (Health < LastHealth - 0.02f && IsLocallyControlled())
 	{
 		HurtAt = GetWorld()->GetTimeSeconds();
 		Shake = FMath::Min(Shake + 0.6f, 1.5f);
@@ -384,10 +442,33 @@ void AGroundPawn::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
 	Clock += Dt;
+	const bool bMine = IsLocallyControlled();
+	if (!bMine && !HasAuthority())
+	{
+		// Somebody else's: we see their soldier
+		return;
+	}
+	if (AUnitBase* Mine = HelmetLink.Get(); bMine && !HasAuthority() && Mine && Mine != StandIn.Get() && Mine->IsAlive() && HasFloor(*Mine))
+	{
+		// The host says who we are, at first and after every death
+		const bool bAgain = StandIn.IsValid() || bDown;
+		Become(Mine);
+		ServerHere(Mine);
+		if (bAgain)
+		{
+			Note(TEXT("YOU ARE THE NEXT ONE"));
+		}
+	}
+	if (bMine && !HasAuthority() && !StandIn.IsValid())
+	{
+		GetCharacterMovement()->DisableMovement();
+		return;
+	}
+	Allowance = FMath::Min(Allowance + Dt * 16.f, 10.f);
 	Sounds.Step(Dt);
 	WishMove = FVector2D::ZeroVector;
 	bWishFire = bWishAim = bWishSprint = false;
-	if (CanAct())
+	if (CanAct() && bMine)
 	{
 		if (bBot)
 		{
@@ -402,7 +483,7 @@ void AGroundPawn::Tick(float DeltaSeconds)
 	{
 		DownFor += Dt;
 		const UGunshipHub* Hub = UGunshipHub::Get(this);
-		if (DownFor > GroundPawnLocal::DownTime && Hub && Hub->Phase == EMissionPhase::Playing)
+		if (HasAuthority() && DownFor > GroundPawnLocal::DownTime && Hub && Hub->Phase == EMissionPhase::Playing)
 		{
 			if (AUnitBase* Next = FindNext())
 			{
@@ -412,6 +493,12 @@ void AGroundPawn::Tick(float DeltaSeconds)
 		}
 	}
 	Walk(Dt);
+	if (!bMine)
+	{
+		// The host needs to know how high the head of a guest is and where it looks, no more
+		MoveView(Dt);
+		return;
+	}
 	Shoot(Dt);
 	MoveView(Dt);
 	StepPuffs(Dt);
@@ -488,6 +575,12 @@ void AGroundPawn::Walk(float Dt)
 	else if (Legs->IsFlying())
 	{
 		Legs->SetMovementMode(MOVE_Falling);
+	}
+	if (!IsLocallyControlled())
+	{
+		// The guest's own PC keeps to the real speeds
+		Legs->MaxWalkSpeed = GroundPawnLocal::SprintSpeed;
+		return;
 	}
 	const bool bRun = !bWading && bWishSprint && !bWishAim && !bWishFire && ReloadLeft <= 0.f && !IsCrouched() && WishMove.X > 0.0 && Legs->IsMovingOnGround();
 	const float Pace = FMath::Clamp(float(GetVelocity().Size2D()) / GroundPawnLocal::SprintSpeed, 0.f, 1.f);
@@ -620,6 +713,11 @@ void AGroundPawn::FireRound()
 		const FVector From = Eye + Way * Ahead - FVector(0.0, 0.0, FMath::Min(Ahead * 0.05, 90.0));
 		TGuardValue<bool> Mine(bFiring, true);
 		Hub->OnGroundShot.Broadcast(From, Stop, ETeam::Friendly);
+		if (!HasAuthority())
+		{
+			AUnitBase* Struck = bHit ? Cast<AUnitBase>(Hit.GetActor()) : nullptr;
+			ServerRound(From, Stop, Struck, Struck && GroundPawnLocal::IsHeadShot(Hit), bPistol);
+		}
 	}
 	if (!bHit)
 	{
@@ -635,28 +733,108 @@ void AGroundPawn::FireRound()
 	}
 }
 
+float AGroundPawn::GetDamage(const AUnitBase& Unit, bool bHead, bool bFromPistol)
+{
+	if (GroundPawnLocal::IsMan(Unit.Kind))
+	{
+		return bHead ? 40.f : bFromPistol ? 12.f : 16.f;
+	}
+	return Unit.Kind == EUnitKind::Armor ? 0.f : 4.f;
+}
+
+// ---- Online
+
+bool AGroundPawn::HasFloor(const AUnitBase& Unit) const
+{
+	const UGunshipHub* Hub = UGunshipHub::Get(this);
+	if (!Hub || !Hub->Place || !Hub->Place->IsReady())
+	{
+		return false;
+	}
+	const FVector Here = Unit.GetActorLocation();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(GroundFloor), false, this);
+	Params.AddIgnoredActor(&Unit);
+	FHitResult Hit;
+	return GetWorld()->LineTraceSingleByChannel(Hit, Here + FVector(0, 0, 150), Here - FVector(0, 0, 300), ECC_Visibility, Params);
+}
+
+void AGroundPawn::ServerHere_Implementation(AUnitBase* Unit)
+{
+	if (Unit && Unit == StandIn.Get())
+	{
+		bWaitsForGuest = false;
+	}
+}
+
+void AGroundPawn::ServerRound_Implementation(FVector_NetQuantize From, FVector_NetQuantize To, AUnitBase* Struck, bool bHead, bool bFromPistol)
+{
+	UGunshipHub* Hub = UGunshipHub::Get(this);
+	if (!Hub || Hub->Phase != EMissionPhase::Playing || !IsForGuest() || !CanAct() || Allowance < 1.f || From.ContainsNaN() || To.ContainsNaN()
+		|| FVector::Dist(From, GetActorLocation()) > 6000.0 || FVector::Dist(From, To) > GroundPawnLocal::Range * 1.1)
+	{
+		return;
+	}
+	Allowance -= 1.f;
+	{
+		const APlayerState* Mine = GetPlayerState();
+		Hub->Shooter = Mine ? Mine->GetPlayerId() : INDEX_NONE;
+		TGuardValue<bool> Firing(bFiring, true);
+		Hub->OnGroundShot.Broadcast(From, To, ETeam::Friendly);
+		Hub->Shooter = INDEX_NONE;
+	}
+	// They see everybody a moment late, so a hit a few steps beside is still a hit
+	if (!IsValid(Struck) || Struck->Team != ETeam::Hostile || !Struck->IsAlive() || FVector::Dist(Struck->GetActorLocation(), To) > 1200.0)
+	{
+		return;
+	}
+	const float Damage = GetDamage(*Struck, bHead, bFromPistol);
+	if (Damage <= 0.f)
+	{
+		return;
+	}
+	FHitResult Hit;
+	Hit.ImpactPoint = Hit.Location = To;
+	const FPointDamageEvent Event(Damage, Hit, (FVector(To) - FVector(From)).GetSafeNormal(), UDamageType::StaticClass());
+	Struck->TakeDamage(Damage, Event, GetController(), this);
+	if (!Struck->IsAlive())
+	{
+		ClientKill();
+	}
+}
+
+void AGroundPawn::ClientKill_Implementation()
+{
+	++Kills;
+	KillAt = GetWorld()->GetTimeSeconds();
+	Snap(TEXT("kill"));
+}
+
+void AGroundPawn::ServerStrike_Implementation(uint8 Gun, FVector_NetQuantize Where)
+{
+	UGroundGame* Game = GetWorld()->GetSubsystem<UGroundGame>();
+	if (Game && IsForGuest() && CanAct() && !Where.ContainsNaN())
+	{
+		Gun = FMath::Min<uint8>(Gun, 2);
+		ClientAnswer(static_cast<uint8>(Game->AskStrike(Gun, Where)), Gun);
+	}
+}
+
+void AGroundPawn::ClientAnswer_Implementation(uint8 Answer, uint8 Gun)
+{
+	ShowAnswer(static_cast<EStrikeAnswer>(Answer), Gun);
+}
+
 void AGroundPawn::HitUnit(AUnitBase& Unit, const FHitResult& Hit, const FVector& Way)
 {
 	if (Unit.Team != ETeam::Hostile || !Unit.IsAlive())
 	{
 		return;
 	}
-	float Damage = 0.f;
-	if (GroundPawnLocal::IsMan(Unit.Kind))
-	{
-		// Two in the body, one in the head
-		const FBox Bounds = Hit.GetComponent() ? Hit.GetComponent()->Bounds.GetBox() : FBox(ForceInit);
-		const bool bHead = Bounds.IsValid && Hit.ImpactPoint.Z > FMath::Lerp(Bounds.Min.Z, Bounds.Max.Z, 0.8);
-		Damage = bHead ? 40.f : (bPistol ? 12.f : 16.f);
-	}
-	else if (Unit.Kind != EUnitKind::Armor)
-	{
-		Damage = 4.f;
-	}
+	const float Damage = GetDamage(Unit, GroundPawnLocal::IsHeadShot(Hit), bPistol);
 	++ShotsHit;
 	HitAt = GetWorld()->GetTimeSeconds();
 	Sounds.Play(this, EGroundSound::HitMark, 0.6f);
-	if (Damage <= 0.f)
+	if (Damage <= 0.f || !HasAuthority())
 	{
 		return;
 	}
@@ -799,14 +977,14 @@ void AGroundPawn::HandleGroundShot(const FVector& From, const FVector& To, ETeam
 	{
 		++Leaks;
 	}
-	if (Team != ETeam::Hostile || !Unit || !CanAct())
+	if (Team != ETeam::Hostile || !Unit || !CanAct() || !IsLocallyControlled())
 	{
 		return;
 	}
 	const FVector Eye = Camera->GetComponentLocation();
 	const double Miss = FMath::PointDistToSegment(Eye, From, To);
 	// A hit always ends in the middle of the unit
-	if (FVector::Dist2D(To, Unit->GetActorLocation()) < 5.0)
+	if (FVector::Dist2D(To, Unit->GetActorLocation()) < (HasAuthority() ? 5.0 : 150.0))
 	{
 		HurtFrom = (From - Eye).GetSafeNormal();
 		++ShotsAtMe;
@@ -825,6 +1003,10 @@ void AGroundPawn::HandleGroundShot(const FVector& From, const FVector& To, ETeam
 
 void AGroundPawn::HandleBlast(const FBlast& Blast)
 {
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
 	const double Way = FVector::Dist(Blast.Location, GetActorLocation());
 	const double Reach = Blast.Radius * 5.0 + 600.0;
 	if (Way < Reach)
@@ -974,9 +1156,35 @@ void AGroundPawn::OnCallStrike()
 		Hub->OnUiSound.Broadcast(TEXT("dry"));
 		return;
 	}
-	switch (Gunner->AskStrike(StrikeGun, Hit.ImpactPoint))
+	if (!HasAuthority())
 	{
+		ServerStrike(static_cast<uint8>(StrikeGun), Hit.ImpactPoint);
+		return;
+	}
+	if (UGroundGame* Game = GetWorld()->GetSubsystem<UGroundGame>())
+	{
+		ShowAnswer(Game->AskStrike(StrikeGun, Hit.ImpactPoint), StrikeGun);
+	}
+}
+
+void AGroundPawn::ShowAnswer(EStrikeAnswer Answer, int32 Gun)
+{
+	UGunshipHub* Hub = UGunshipHub::Get(this);
+	if (!Hub)
+	{
+		return;
+	}
+	switch (Answer)
+	{
+	case EStrikeAnswer::Marked:
+		Note(TEXT("TARGET MARKED FOR YOUR FRIENDS UP THERE"));
+		Hub->OnUiSound.Broadcast(TEXT("click"));
+		break;
 	case EStrikeAnswer::OnItsWay:
+		if (!HasAuthority() && Gunner)
+		{
+			Gunner->NoteStrike(Gun);
+		}
 		Note(TEXT("MARK RECEIVED, ROUNDS ON THE WAY"));
 		Hub->OnUiSound.Broadcast(TEXT("click"));
 		break;
@@ -1094,7 +1302,7 @@ void AGroundPawn::RunBot(float Dt)
 		bWishAim = true;
 		const double Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(GetControlRotation().Vector(), Want.Vector()), -1.0, 1.0)));
 		bWishFire = Off < 0.7 && Aim > 0.9f;
-		if (BotStrikeIn <= 0.f && FVector::Dist(Chest, Eye) > 4500.0 && Off < 0.5)
+		if (BotStrikeIn <= 0.f && (!HasAuthority() || FVector::Dist(Chest, Eye) > 4500.0) && Off < 0.5)
 		{
 			BotStrikeIn = 12.f;
 			OnNextStrike();

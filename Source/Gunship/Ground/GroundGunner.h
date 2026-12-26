@@ -15,7 +15,9 @@ enum class EStrikeAnswer : uint8
 	/** Own people are too near. Asking again soon means yes. */
 	DangerClose,
 	/** No mission right now. */
-	NotNow
+	NotNow,
+	/** A player is at the guns: they see the mark and decide themselves. */
+	Marked
 };
 
 /**
@@ -31,8 +33,12 @@ class AGroundGunner : public APlaneBase
 public:
 	AGroundGunner();
 
-	/** Becomes Hub->Plane. */
+	/** Becomes Hub->Plane. Without a real one it is a guest's: a plane to look at, that shows what others fire. */
 	void TakeOver(APlaneBase* InReal);
+	/** Another player sits at the guns of a gunship: this one holds fire. */
+	void SetQuiet(bool bOn) { bQuiet = bOn; }
+	/** Guest: the host's crew fires for us, so that the display knows when the gun is ready again. */
+	void NoteStrike(int32 Gun);
 	/** Gun is 0 to 2: 25, 40, 105 mm. */
 	EStrikeAnswer AskStrike(int32 Gun, const FVector& Where);
 	/** 1 is ready. */
@@ -52,6 +58,7 @@ public:
 	virtual void SetVision(EVision New) override;
 	virtual void TakeMissileHit() override;
 	virtual bool AreFlaresOut() const override;
+	virtual void ShowRound(const FGunRound& Round) override;
 
 private:
 	struct FRound
@@ -67,7 +74,14 @@ private:
 		bool bAsked = false;
 		/** The player asked twice, although friends are close. */
 		bool bInsisted = false;
+		/** Fired by somebody else: no blast. */
+		bool bShown = false;
 	};
+	/** Circles by itself, there is no plane to follow. */
+	void Circle(float Dt);
+	bool bQuiet = false;
+	bool bShowOnly = false;
+	double CircleAngle = 0.0;
 
 	void AddRounds(int32 Gun, const FVector& Where, int32 Count, float Wait, bool bAsked, bool bInsisted = false);
 	void StepRounds(float Dt);

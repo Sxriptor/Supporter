@@ -68,6 +68,10 @@ public:
 	/** Whom the last missile is after, set just before OnMissile. */
 	TWeakObjectPtr<AActor> MissilePrey;
 	bool IsMissileForMe() const { return !MissilePrey.IsValid() || MissilePrey.Get() == Plane; }
+	/** What a player on the ground wants shot, and the world time when they said so. */
+	FVector MarkPlace = FVector::ZeroVector;
+	double MarkAt = -100.0;
+	void Mark(const FVector& Where);
 	/** Online: the player whose tracer OnGroundShot is about, set just around it. */
 	int32 Shooter = INDEX_NONE;
 
@@ -102,12 +106,18 @@ public:
 	/** Say something on the radio by line id, see Docs/RADIO.md. Audio/ plays it and sends OnCaption. */
 	FOnWhat OnRadio;
 	FOnCaption OnCaption;
+	/** For the online link. */
+	FOnCaption OnSay;
 	FOnPhase OnPhase;
 	FOnPickup OnPickup;
+	/** Use Mark() to send it. */
+	FOnPlace OnMark;
 	/** Interface sounds and small feedback: "click", "hover", "switch", "dry". */
 	FOnWhat OnUiSound;
 
 	void Explode(const FBlast& Blast) { OnBlast.Broadcast(Blast); }
 	void Radio(FName Line) { OnRadio.Broadcast(Line); }
+	/** Words without a recording, on every player's screen. What goes through Radio() has its own. */
+	void Say(const FText& Speaker, const FText& Words, float Seconds);
 	void SetPhase(EMissionPhase New);
 };

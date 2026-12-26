@@ -67,6 +67,7 @@ AGroundGunner::AGroundGunner()
 void AGroundGunner::TakeOver(APlaneBase* InReal)
 {
 	Real = InReal;
+	bShowOnly = !InReal;
 	Body->SetStaticMesh(GroundModels::Plane());
 	Heat::Set(Body, 0.5f);
 	Tracers->SetStaticMesh(GroundModels::Flash());
@@ -82,6 +83,11 @@ void AGroundGunner::TakeOver(APlaneBase* InReal)
 	if (UGunshipHub* Hub = UGunshipHub::Get(this))
 	{
 		Hub->Plane = this;
+		if (const int32 Seat = Hub->Planes.Find(Real); Real && Seat != INDEX_NONE)
+		{
+			// Missiles ask the plane they are after for flares, and those are ours
+			Hub->Planes[Seat] = this;
+		}
 		Hub->OnMissile.AddUObject(this, &AGroundGunner::HandleMissile);
 		Hub->OnUnitKilled.AddUObject(this, &AGroundGunner::HandleKill);
 	}
@@ -96,6 +102,17 @@ void AGroundGunner::EndPlay(const EEndPlayReason::Type Reason)
 		if (Hub->Plane == this)
 		{
 			Hub->Plane = Real;
+		}
+		if (const int32 Seat = Hub->Planes.Find(this); Seat != INDEX_NONE)
+		{
+			if (IsValid(Real))
+			{
+				Hub->Planes[Seat] = Real;
+			}
+			else
+			{
+				Hub->Planes.RemoveAt(Seat);
+			}
 		}
 	}
 	Super::EndPlay(Reason);
@@ -115,15 +132,54 @@ void AGroundGunner::Tick(float DeltaSeconds)
 	{
 		SetActorLocationAndRotation(Real->GetActorLocation(), Real->GetActorRotation());
 	}
+	else if (bShowOnly)
+	{
+		Circle(Dt);
+	}
 	for (float& Left : Cooling)
 	{
 		Left = FMath::Max(Left - Dt, 0.f);
 	}
 	DangerFor -= Dt;
-	StepFlares(Dt);
-	CoverSquad(Dt);
+	if (!bShowOnly)
+	{
+		StepFlares(Dt);
+		if (!bQuiet)
+		{
+			CoverSquad(Dt);
+		}
+	}
 	StepRounds(Dt);
 	DrawRounds();
+}
+
+void AGroundGunner::Circle(float Dt)
+{
+	constexpr double Radius = 125000.0, FlySpeed = 9000.0, Height = 100000.0;
+	CircleAngle = FMath::Fmod(CircleAngle - FlySpeed / Radius * Dt, UE_DOUBLE_TWO_PI);
+	const FVector Where = Listener + FVector(FMath::Cos(CircleAngle) * Radius, FMath::Sin(CircleAngle) * Radius, Height);
+	SetActorLocationAndRotation(Where, FRotator(1.5, FMath::RadiansToDegrees(CircleAngle) - 90.0, -13.0));
+}
+
+void AGroundGunner::ShowRound(const FGunRound& Shot)
+{
+	if (Rounds.Num() >= GroundGunnerLocal::MaxDrawn)
+	{
+		return;
+	}
+	FRound& Round = Rounds.AddDefaulted_GetRef();
+	Round.Gun = FMath::Clamp(static_cast<int32>(Shot.Weapon), 0, 2);
+	Round.From = Shot.From;
+	Round.To = Shot.To;
+	Round.Flight = FMath::Max(static_cast<float>(FVector::Dist(Shot.From, Shot.To)) / GroundGunnerLocal::Specs[Round.Gun].Speed, 0.1f);
+	Round.bFired = Round.bShown = true;
+}
+
+void AGroundGunner::NoteStrike(int32 Gun)
+{
+	Gun = FMath::Clamp(Gun, 0, 2);
+	LastGun = Gun;
+	Cooling[Gun] = GroundGunnerLocal::Specs[Gun].Cooldown;
 }
 
 // ---- Strikes
@@ -244,12 +300,24 @@ void AGroundGunner::StepRounds(float Dt)
 			if (Hub)
 			{
 				Hub->OnShot.Broadcast(static_cast<EGunWeapon>(Round.Gun), Round.From);
+				// So that guests see it come down
+				FGunRound Sent;
+				Sent.From = Round.From;
+				Sent.To = Round.To;
+				Sent.Weapon = static_cast<EGunWeapon>(Round.Gun);
+				Sent.bBurstAtTo = true;
+				Hub->OnRound.Broadcast(Sent);
 			}
 			continue;
 		}
 		Round.Age += Dt;
 		if (Round.Age >= Round.Flight)
 		{
+			if (Round.bShown)
+			{
+				Rounds.RemoveAt(Index);
+				continue;
+			}
 			FBlast& Blast = Blasts.AddDefaulted_GetRef();
 			Blast.Location = Round.To;
 			Blast.Radius = Spec.Radius;

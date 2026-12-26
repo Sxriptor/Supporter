@@ -228,6 +228,21 @@ void ASkyRig::ApplyTime(bool bNight)
 	ApplyVision(Shown);
 }
 
+void ASkyRig::SetDusk(float Part)
+{
+	if (bShownNight)
+	{
+		return;
+	}
+	const UGunshipSettings* Settings = UGunshipSettings::Get(this);
+	const SkyRigLocal::FBiome Biome = SkyRigLocal::FindBiome(Settings ? Settings->PlaceId : NAME_None);
+	Sun->SetWorldRotation(FRotator(FMath::Lerp(-32.f, -3.f, Part), 130.f, 0.f));
+	Sun->SetIntensity(FMath::Lerp(4.6f, 2.2f, Part));
+	Sun->SetLightColor(FMath::Lerp(Biome.Sun, FLinearColor(1.f, 0.42f, 0.16f), Part));
+	SkyLight->SetIntensity(FMath::Lerp(1.7f, 0.9f, Part));
+	Fog->SetFogInscatteringColor(FMath::Lerp(Biome.Haze, FLinearColor(0.30f, 0.13f, 0.07f), Part * 0.8f));
+}
+
 void ASkyRig::ApplyVision(EVision Vision)
 {
 	Shown = Vision;

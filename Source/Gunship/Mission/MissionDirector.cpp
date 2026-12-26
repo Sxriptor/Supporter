@@ -347,10 +347,27 @@ void AMissionDirector::StartMission()
 	const UGunshipSettings* Picked = UGunshipSettings::Get(this);
 	const int32 Mode = Picked ? Picked->FieldOp : 0;
 	FieldOp = Mode == 3 && Picked && !Picked->bSquad ? EFieldOp::Air : Mode == 1 ? EFieldOp::Scout : Mode == 2 ? EFieldOp::Relay : EFieldOp::Standard;
+	const int32 Flown = UAirSession::GetWish();
+	if (Mode == 4 && Flown > 0 && Picked && !Picked->bSquad)
+	{
+		FieldOp = Flown == 2 ? EFieldOp::Photo : EFieldOp::Rescue;
+	}
 	Reports = 0;
+	if (IsJob() && !StartJob())
+	{
+		UE_LOG(LogGunship, Warning, TEXT("No room for this mission here, it is an escort instead"));
+		if (Hub->Force)
+		{
+			Hub->Force->ClearAll();
+		}
+		FieldOp = EFieldOp::Standard;
+	}
 	Middle = Follow = Start;
-	SpawnSquad();
-	if (Hub->Force && Hub->Place && !Hub->bZombies)
+	if (!IsJob())
+	{
+		SpawnSquad();
+	}
+	if (Hub->Force && Hub->Place && !Hub->bZombies && !IsJob())
 	{
 		// Use a separate random stream so a dry map does not change the mission rolls.
 		FRandomStream Patrol(Random.GetCurrentSeed());
@@ -369,7 +386,10 @@ void AMissionDirector::StartMission()
 		if (!bLaunched) UE_LOG(LogGunship, Log, TEXT("No patrol launch near route"));
 	}
 	SetLeg(ELeg::Briefing);
-	SetTask(TEXT("Find the squad: look for the blinking strobes"), Goals[0]);
+	if (!IsJob())
+	{
+		SetTask(TEXT("Find the squad: look for the blinking strobes"), Goals[0]);
+	}
 	ForPlanes([this](APlaneBase& Plane)
 	{
 		Plane.SetOrbitCenter(Follow);
@@ -498,7 +518,7 @@ bool AMissionDirector::CheckEnd()
 		Lose(bCrashed ? TEXT("The aircraft crashed") : TEXT("The plane was shot down"), TEXT("mission_lost"));
 		return true;
 	}
-	if (Hub->Force && Hub->SquadAlive <= 0)
+	if (!IsJob() && Hub->Force && Hub->SquadAlive <= 0)
 	{
 		Lose(Squad.IsEmpty() ? TEXT("The squad could not be put down here") : TEXT("The squad was wiped out"), TEXT("mission_lost"));
 		return true;
@@ -540,7 +560,10 @@ void AMissionDirector::Tick(float DeltaSeconds)
 		Follow = FMath::VInterpTo(Follow, Wanted, SlowTick, 0.3f);
 		SlowTick = 0.f;
 		ForPlanes([this](APlaneBase& Plane) { Plane.SetOrbitCenter(OnGround(Follow)); });
-		UpdateSquad();
+		if (!IsJob())
+		{
+			UpdateSquad();
+		}
 		if (CheckEnd())
 		{
 			return;
@@ -589,10 +612,19 @@ void AMissionDirector::Tick(float DeltaSeconds)
 	{
 		TickLanding();
 	}
+	else if (Leg == ELeg::Job)
+	{
+		TickJob(DeltaSeconds);
+	}
 }
 
 void AMissionDirector::TickBriefing()
 {
+	if (IsJob())
+	{
+		BriefJob();
+		return;
+	}
 	static const TCHAR* const Lines[3] = {TEXT("brief_1"), TEXT("brief_2"), TEXT("brief_3")};
 	static constexpr float Times[3] = {0.8f, 7.5f, 14.f};
 	if (BriefLine < 3 && LegTime >= Times[BriefLine])

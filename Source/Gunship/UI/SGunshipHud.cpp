@@ -527,6 +527,10 @@ void SGunshipHud::DrawMarks(FSensorPaint& Pen, const UGunshipHub& Hub, const FVe
 	{
 		return;
 	}
+	if (Hub.GetWorld()->GetTimeSeconds() - Hub.MarkAt < 12.0)
+	{
+		DrawPointer(Pen, Hub.MarkPlace, Eye, Look, TEXT("TARGET MARK"), true);
+	}
 	// Friends in the air, so nobody shoots through them, and enemies up there
 	for (TActorIterator<AAirFlight> It(Hub.GetWorld()); bMarks && It; ++It)
 	{

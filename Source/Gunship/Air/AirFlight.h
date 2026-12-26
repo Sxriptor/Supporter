@@ -64,6 +64,8 @@ public:
 	/** Flown into something, not shot down. Known at the host. */
 	bool HasCrashed() const { return bCrashed; }
 	bool IsUp() const { return SentHull > 0.f; }
+	/** Rough air. A guest's own PC flies the guest's aircraft, so it does nothing there. */
+	void Gust(const FVector& Push) { if (IsFlownHere()) Motion += Push; }
 	/** How much the mouse does, 1 is normal, and whether up is down. Kept between games. */
 	static float GetFeel();
 	static bool IsInverted();

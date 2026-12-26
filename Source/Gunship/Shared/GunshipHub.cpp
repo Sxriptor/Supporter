@@ -23,6 +23,19 @@ bool UGunshipHub::IsGuest(const UObject* Context)
 	return World && World->GetNetMode() == NM_Client;
 }
 
+void UGunshipHub::Mark(const FVector& Where)
+{
+	MarkPlace = Where;
+	MarkAt = GetWorld()->GetTimeSeconds();
+	OnMark.Broadcast(Where);
+}
+
+void UGunshipHub::Say(const FText& Speaker, const FText& Words, float Seconds)
+{
+	OnCaption.Broadcast(Speaker, Words, Seconds);
+	OnSay.Broadcast(Speaker, Words, Seconds);
+}
+
 void UGunshipHub::SetPhase(EMissionPhase New)
 {
 	if (Phase != New)

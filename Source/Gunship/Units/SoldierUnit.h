@@ -33,6 +33,8 @@ public:
 	void SetAboard();
 	FTransform HelmetPose() const;
 	bool IsAboard() const { return bAboard; }
+	/** A player is this soldier and moves it, so the legs go by that. */
+	virtual void Carry(float InSpeed) override { CarriedSpeed = InSpeed; CarriedFor = 0.3f; }
 	/** One of the squad stops, aims and sends a missile after an enemy aircraft. */
 	bool CanTakeLauncher() const { return AimFor <= 0.f && DiveFor <= 0.f && !bBoarding; }
 	void TakeLauncher() { AimFor = 2.2f; }
@@ -49,6 +51,7 @@ protected:
 
 private:
 	bool bZombie = false;
+	float CarriedSpeed = 0.f, CarriedFor = 0.f;
 	UPROPERTY() TObjectPtr<class USpotLightComponent> Headlamp;
 	void ThinkSquad();
 	void ThinkHostile(float Gap);

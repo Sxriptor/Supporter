@@ -81,6 +81,8 @@ public:
 	virtual bool HasArrived() const { return true; }
 	/** Right after the spawn: waits inside, then comes out through the wall at the door. */
 	virtual void LeaveHouse(const FVector& Inside, const FVector& Door, float Delay) {}
+	/** Every frame while a player is this soldier: how fast they walk, for the legs that others see. */
+	virtual void Carry(float Speed) {}
 };
 
 /** Makes and keeps all units. Real class: AUnitForce in Units/. */

@@ -250,8 +250,7 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 	{
 		if (IConsoleVariable* Air = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Air")))
 		{
-			// Not online yet
-			const bool Foot = !bGuest && !bHosting && IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")) != nullptr;
+			const bool Foot = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")) != nullptr;
 			Choice(TEXT("ROLE"),
 				[Settings, Air, Foot]() -> FString
 				{
@@ -309,8 +308,18 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 			});
 		Button(TEXT("PLAY AT YOUR ADDRESS"), [this] { OpenPage(EMenuPage::Address); });
 		Choice(TEXT("MISSION"),
-			[Settings]() -> FString { return MenuLocal::Missions[Settings.IsValid() ? FMath::Clamp(Settings->FieldOp, 0, 3) : 0]; },
-			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->FieldOp = (FMath::Clamp(Settings->FieldOp, 0, 3) + Way + 4) % 4; } });
+			[Settings]() -> FString
+			{
+				const int32 Mode = Settings.IsValid() ? FMath::Clamp(Settings->FieldOp, 0, 4) : 0;
+				if (Mode < 4)
+				{
+					return MenuLocal::Missions[Mode];
+				}
+				const IConsoleVariable* Air = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Air"));
+				const int32 Flown = Air && !Settings->bSquad ? Air->GetInt() : 0;
+				return Flown == 2 ? TEXT("LAST LIGHT") : Flown == 1 ? TEXT("ONE SEAT LEFT") : TEXT("PILOTS ONLY");
+			},
+			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->FieldOp = (FMath::Clamp(Settings->FieldOp, 0, 4) + Way + 5) % 5; } });
 		Choice(TEXT("ENEMIES"),
 			[Settings]() -> FString { return Settings.IsValid() && Settings->bZombies ? TEXT("ZOMBIES") : TEXT("MILITARY"); },
 			[Settings](int32) { if (Settings.IsValid()) Settings->bZombies = !Settings->bZombies; });
@@ -549,7 +558,7 @@ void SGunshipMenu::Choose(EMenuChoice What)
 	IConsoleVariable* Role = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground"));
 	if (What == EMenuChoice::Play && Settings && Role)
 	{
-		Role->Set(Settings->bSquad && !bHosting ? 1 : 0, ECVF_SetByCode);
+		Role->Set(Settings->bSquad ? 1 : 0, ECVF_SetByCode);
 	}
 	// May take this widget off the screen: nothing may come after it
 	OnChoice.ExecuteIfBound(What);
@@ -864,9 +873,10 @@ int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	{
 		const UGunshipHub* Hub = UGunshipHub::Get(Player.Get());
 		const bool bWon = Hub && Hub->Phase == EMissionPhase::Won;
-		Title = bWon ? TEXT("SQUAD OUT") : TEXT("MISSION LOST");
+		const bool bOwnWords = Hub && !Hub->EndReason.IsEmpty();
+		Title = !bWon ? TEXT("MISSION LOST") : bOwnWords ? TEXT("MISSION DONE") : TEXT("SQUAD OUT");
 		Under = TEXT("THEY ARE ON THEIR WAY HOME");
-		if (!bWon)
+		if (!bWon || bOwnWords)
 		{
 			Under = Hub ? Hub->EndReason.ToString().ToUpper() : FString();
 		}
@@ -1123,6 +1133,7 @@ void SGunshipMenu::DrawResult(FSensorPaint& Pen) const
 	Line(TEXT("SCORE"), FString::FromInt(FMath::Max(Hub->Score, 0)));
 	Line(TEXT("KILLS"), FString::FromInt(Hub->Kills));
 	Line(TEXT("VEHICLES"), FString::FromInt(Hub->VehicleKills));
-	Line(TEXT("SQUAD ALIVE"), FString::Printf(TEXT("%d OF %d"), Hub->SquadAlive, Hub->SquadTotal));
+	if (Hub->SquadTotal > 0)
+		Line(Hub->Phase == EMissionPhase::Won && !Hub->EndReason.IsEmpty() ? TEXT("RESCUED") : TEXT("SQUAD ALIVE"), FString::Printf(TEXT("%d OF %d"), Hub->SquadAlive, Hub->SquadTotal));
 	Line(TEXT("TIME"), FString::Printf(TEXT("%02d:%02d"), Seconds / 60, Seconds % 60));
 }

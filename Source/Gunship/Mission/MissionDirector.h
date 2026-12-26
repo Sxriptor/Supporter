@@ -42,6 +42,8 @@ private:
 		Hold,
 		/** At the last goal, until the pick-up has left. */
 		Landing,
+		/** A pilot's own mission, in PilotJobs.cpp. */
+		Job,
 		Over
 	};
 
@@ -85,7 +87,7 @@ private:
 	void TickMarch(float DeltaSeconds);
 	void TickHold();
 	void TickFieldOp(float DeltaSeconds);
-	enum class EFieldOp : uint8 { Standard, Scout, Relay, Air };
+	enum class EFieldOp : uint8 { Standard, Scout, Relay, Air, Rescue, Photo };
 	EFieldOp FieldOp = EFieldOp::Standard;
 	float FieldProgress = 0.f;
 	float FieldSample = 0.f;
@@ -99,6 +101,58 @@ private:
 	TMap<TWeakObjectPtr<APlaneBase>, FAirReport> AirReports;
 	void SampleAirSite(const FVector& Site, float Step, int32 Quota);
 	void TickLanding();
+
+	//~ Missions without a squad, in PilotJobs.cpp
+	bool IsJob() const { return FieldOp == EFieldOp::Rescue || FieldOp == EFieldOp::Photo; }
+	/** False if this town has no room for it. */
+	bool StartJob();
+	void BriefJob();
+	void TickJob(float DeltaSeconds);
+	void TickRescue(float Step);
+	void TickPhoto(float Step);
+	void EndJob(bool bWon, const FString& Words);
+	/** Words on the screen, for what has no recording. */
+	void Tell(const TCHAR* Who, const FString& Words) const;
+	/** Open ground with room for a rotor. */
+	bool FindLanding(const FVector& Near, float MaxDistance, FVector& Out);
+	struct FStranded
+	{
+		FVector Place = FVector::ZeroVector;
+		TArray<TWeakObjectPtr<AUnitBase>> People;
+	};
+	struct FCabin
+	{
+		FVector Last = FVector::ZeroVector;
+		bool bSeen = false;
+		int32 Seats = 0;
+		/** How fast it is, 1 is the usual speed of a jet. */
+		float Pace = 1.f;
+	};
+	struct FStrip
+	{
+		FVector Ends[2] = {FVector::ZeroVector, FVector::ZeroVector};
+		bool bDone = false;
+	};
+	struct FCamera
+	{
+		int32 Strip = INDEX_NONE, End = 0;
+		bool bLined = false, bRunning = false;
+		/** Where on the strip it began, cm. */
+		double From = 0.0;
+		float Bad = 0.f, Part = 0.f;
+		FString Why;
+	};
+	/** Medics, mechanics, wounded. */
+	FStranded Stranded[3];
+	FStrip Strips[3];
+	/** The hospital, and the yard the mechanics open. */
+	FVector Pads[2] = {FVector::ZeroVector, FVector::ZeroVector};
+	FVector Home = FVector::ZeroVector;
+	TMap<TWeakObjectPtr<APlaneBase>, FCabin> Cabins;
+	TMap<TWeakObjectPtr<APlaneBase>, FCamera> Cameras;
+	bool bMedic = false, bYardOpen = false;
+	int32 JobSaved = 0, JobTotal = 0;
+	float JobTime = 0.f, JobTick = 0.f, NextBleed = 0.f;
 	void CallHelicopter();
 	void Win();
 	void Lose(const FString& Reason, FName Line);

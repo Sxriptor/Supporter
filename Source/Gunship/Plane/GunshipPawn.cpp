@@ -1109,6 +1109,22 @@ void AGunshipPawn::AutoAim(float DeltaSeconds)
 		return;
 	}
 
+	// A mission that wants something looked at comes before the shooting
+	const FString Task = Hub ? Hub->Objective.ToString() : FString();
+	if ((Task.StartsWith(TEXT("Air ")) && !Task.Contains(TEXT("Secured"))) || Task.StartsWith(TEXT("Recon ")))
+	{
+		Track = FMath::VInterpTo(Track, Hub->ObjectivePlace, DeltaSeconds, 5.f);
+		if (Task.Contains(TEXT("Thermal")) && Vision != EVision::WhiteHot)
+		{
+			SetVision(EVision::WhiteHot);
+		}
+		else if (Task.Contains(TEXT("Confirm")) && Vision != EVision::Day)
+		{
+			SetVision(EVision::Day);
+		}
+		return;
+	}
+
 	AutoTime += DeltaSeconds;
 	AUnitBase* Target = AutoTarget.Get();
 	if ((!Target && AutoTime > 0.3f) || (Target && (!Target->IsAlive() || AutoTime > 5.f)))

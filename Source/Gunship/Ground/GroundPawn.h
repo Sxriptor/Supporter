@@ -8,6 +8,7 @@
 
 class AGroundGunner;
 class AUnitBase;
+enum class EStrikeAnswer : uint8;
 class UCameraComponent;
 class UCapsuleComponent;
 class UPointLightComponent;
@@ -59,6 +60,10 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	const AUnitBase* HelmetUnit() const { return StandIn.IsValid() ? StandIn.Get() : HelmetLink.Get(); }
 
+	/** Host: this one belongs to a player at another PC. */
+	bool IsForGuest() const;
+	/** Host: another player is this squad member already. */
+	static bool IsTaken(const AUnitBase& Unit, const AGroundPawn* But = nullptr);
 	void SetGunner(AGroundGunner* InGunner) { Gunner = InGunner; }
 	/** Goes on as this squad member. */
 	void Become(AUnitBase* Unit);
@@ -92,6 +97,23 @@ private:
 
 	void FireRound();
 	void HitUnit(AUnitBase& Unit, const FHitResult& Hit, const FVector& Way);
+	/** Two in the body, one in the head. */
+	static float GetDamage(const AUnitBase& Unit, bool bHead, bool bFromPistol);
+	void ShowAnswer(EStrikeAnswer Answer, int32 Gun);
+
+	//~ Online. A guest walks and aims on their own PC, the host believes where they are and decides what is hit
+	UFUNCTION(Server, Reliable) void ServerRound(FVector_NetQuantize From, FVector_NetQuantize To, AUnitBase* Struck, bool bHead, bool bFromPistol);
+	UFUNCTION(Server, Reliable) void ServerStrike(uint8 Gun, FVector_NetQuantize Where);
+	/** The guest stands where this soldier stood: from now on the soldier is carried along. */
+	UFUNCTION(Server, Reliable) void ServerHere(AUnitBase* Unit);
+	UFUNCTION(Client, Reliable) void ClientAnswer(uint8 Answer, uint8 Gun);
+	UFUNCTION(Client, Reliable) void ClientKill();
+	/** Guest: the town is still being built when we join, and without it we would fall. */
+	bool HasFloor(const AUnitBase& Unit) const;
+	/** Host: not carried before the guest is there. */
+	bool bWaitsForGuest = false;
+	/** Host: rounds this guest may still fire, so that nobody fires a thousand a second. */
+	float Allowance = 10.f;
 	void Puff(const FVector& Where, const FVector& Out);
 	void Die();
 	void Ride();

@@ -96,7 +96,7 @@ void UAirSession::Phase(EMissionPhase State)
 		const AAirFlight* Air = Cast<AAirFlight>(Plane.Get());
 		return Plane && !(Air && Air->IsJet());
 	});
-	if (bOnlyJets && Wing!=1) AddFriend(false);
+	if (bOnlyJets && Wing!=1 && !H->Objective.ToString().StartsWith(TEXT("Photo"))) AddFriend(false);
 }
 
 int32 UAirSession::GetWish()
@@ -337,9 +337,10 @@ FString AAirFlight::Mission() const
 {
 	const UGunshipHub* H = UGunshipHub::Get(this);
 	if (!H) return FString();
-	if (H->Phase==EMissionPhase::Won) return TEXT("THE SQUAD IS OUT");
+	if (H->Phase==EMissionPhase::Won) return H->EndReason.IsEmpty() ? FString(TEXT("THE SQUAD IS OUT")) : H->EndReason.ToString().ToUpper();
 	if (H->Phase==EMissionPhase::Lost) return TEXT("MISSION LOST: ")+H->EndReason.ToString().ToUpper();
 	const FString Task = H->Objective.ToString();
+	if (Task.StartsWith(TEXT("Rescue")) || Task.StartsWith(TEXT("Photo"))) return Task.ToUpper();
 	if (Task.StartsWith(TEXT("Air ")))
 	{
 		const FVector Offset = H->ObjectivePlace - GetActorLocation();
@@ -494,6 +495,32 @@ FAirCommand AAirFlight::Auto(UGunshipHub& H,float Dt)
 		{
 			I.Side = 0;
 			I.Pitch = float((16.-Now.Pitch)*2.);
+		}
+	}
+	// An air task comes before the fight, for the test pilot in the player's seat
+	const FString Task = !bHostile && GetController() ? H.Objective.ToString() : FString();
+	const bool bPhoto = Task.StartsWith(TEXT("Photo")), bRescue = Task.StartsWith(TEXT("Rescue"));
+	if (bPhoto || bRescue || (Task.StartsWith(TEXT("Air ")) && !Task.Contains(TEXT("Secured"))))
+	{
+		const FVector Way = H.ObjectivePlace-Here;
+		const FRotator Now = GetActorRotation();
+		const double Off = FMath::FindDeltaAngleDegrees(Now.Yaw,Way.Rotation().Yaw);
+		if (bJet)
+		{
+			const bool bLeave = Task.Contains(TEXT("Climb"));
+			// Too close to turn onto it: fly on and come round again
+			const bool bPast = Way.Size2D()<(bPhoto ? 20000 : 90000) && FMath::Abs(Off)>35.;
+			I.Side = bLeave || bPast ? 0.f : FMath::Clamp(float(Off/25.),-1.f,1.f);
+			const double Nose = bLeave ? 20. : FMath::Clamp((Way.Z+(bPhoto ? 0. : 13000.))/400.,-15.,15.);
+			I.Pitch = float((Nose-Now.Pitch)*2.);
+			if (bPhoto) I.Forward = FMath::Clamp((.8f-Throttle)*4.f,-1.f,1.f);
+		}
+		else
+		{
+			const FVector Flat = FRotator(0,Now.Yaw,0).UnrotateVector(Way);
+			I.Turn = Way.Size2D()<1500 ? 0.f : FMath::Clamp(float(Off),-90*Dt,90*Dt);
+			I.Forward = FMath::Clamp(float(Flat.X/12000.),-.3f,1.f);
+			I.Lift = FMath::Clamp(float((Way.Z+(bRescue ? (Way.Size2D()>5000 ? 6000. : 1000.) : 4000.))/1500.),-1.f,1.f);
 		}
 	}
 	I.bFire = Best<105000;

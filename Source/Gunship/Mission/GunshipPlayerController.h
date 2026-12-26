@@ -21,7 +21,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void PlayerTick(float DeltaTime) override;
 	virtual void SetupInputComponent() override;
-	/** Host: what this guest wants to fly, see UAirSession::GetWish. */
+	/** Host: what this guest wants to be: 1 and 2 see UAirSession::GetWish, 3 a soldier. */
 	int32 GetAirWish() const { return AirWish; }
 	/** Guest: the host plays a town of his own, get it. Call it until UPlaceFinder::HasGiven. */
 	void FetchPlace(FName Id);
