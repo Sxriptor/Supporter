@@ -12,7 +12,16 @@
 
 namespace AirHudLocal
 {
-	static const FLinearColor Green(.42f, 1.f, .52f), Amber(1.f, .62f, .12f), Red(1.f, .16f, .10f), Cyan(.35f, .85f, 1.f), White(.92f, .97f, .94f);
+	/** Dark while the picture is black hot, because that one is nearly white. Set for each picture. */
+	static FLinearColor Green, Amber, Red, Cyan, White;
+	static void PickColors(bool bBright)
+	{
+		Green = bBright ? FLinearColor(0.f, .10f, .025f) : FLinearColor(.42f, 1.f, .52f);
+		Amber = bBright ? FLinearColor(.42f, .12f, 0.f) : FLinearColor(1.f, .62f, .12f);
+		Red = bBright ? FLinearColor(.55f, 0.f, 0.f) : FLinearColor(1.f, .16f, .10f);
+		Cyan = bBright ? FLinearColor(0.f, .10f, .38f) : FLinearColor(.35f, .85f, 1.f);
+		White = bBright ? FLinearColor(.01f, .01f, .012f) : FLinearColor(.92f, .97f, .94f);
+	}
 
 	static FLinearColor Dim(const FLinearColor& Color, float Alpha) { return Color.CopyWithNewOpacity(Alpha); }
 
@@ -99,6 +108,9 @@ int32 SAirHud::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry
 	Eye.Rect = View.GetConstrainedViewRect();
 	Eye.Place = View.ViewOrigin;
 	FSensorPaint Pen(AllottedGeometry, OutDrawElements, LayerId);
+	const bool bBright = Me->Display.Vision == EVision::BlackHot;
+	PickColors(bBright);
+	Pen.bShadow = !bBright;
 	const bool bFlies = Me->Display.Hull > 0.f && !Me->bWrecked && (Hub->Phase == EMissionPhase::Briefing || Hub->Phase == EMissionPhase::Playing);
 	if (bFlies)
 	{
@@ -294,7 +306,7 @@ void SAirHud::DrawFlight(FSensorPaint& Pen, const FEye& Eye, const FArea& Area) 
 			}
 		}
 		const float W = 62.f, Left = bRight ? X + 2.f : X - 2.f - W;
-		Pen.Box(Left, Middle.Y - 14.f, W, 28.f, FLinearColor(0.f, .03f, .015f, .75f));
+		Pen.Box(Left, Middle.Y - 14.f, W, 28.f, Pilot->Display.Vision == EVision::BlackHot ? FLinearColor(.8f, .85f, .8f, .8f) : FLinearColor(0.f, .03f, .015f, .75f));
 		Pen.Frame(Left, Middle.Y - 14.f, W, 28.f, 2.2f, Green);
 		Pen.Text(Left + W * .5f, Middle.Y - 12.f, Shown, Large, .5f, Green);
 		Pen.Text(Left + W * .5f, Strip.Low.Y - 20.f, Name, Small, .5f, Green);
@@ -537,7 +549,7 @@ void SAirHud::DrawMap(FSensorPaint& Pen, const FPane& Pane, const UGunshipHub& H
 	const FVector2f Name = Pane.At(.04f, .04f), Scale = Pane.At(.96f, .04f);
 	Pen.Text(Name.X, Name.Y, TEXT("MAP"), Font, 0.f, Green);
 	Pen.Text(Scale.X, Scale.Y, FString::Printf(TEXT("%.1f KM"), Range * .00001), Font, 1.f, Green);
-	Pen.bShadow = true;
+	Pen.bShadow = Pilot->Display.Vision != EVision::BlackHot;
 }
 
 void SAirHud::DrawState(FSensorPaint& Pen, const FPane& Pane) const
@@ -599,7 +611,7 @@ void SAirHud::DrawState(FSensorPaint& Pen, const FPane& Pane) const
 	{
 		Write(.55f, .76f, Me.bHover ? TEXT("HOVER ON") : TEXT("HOVER OFF"), Me.bHover ? Cyan : Dim(Green, .6f));
 	}
-	Pen.bShadow = true;
+	Pen.bShadow = Pilot->Display.Vision != EVision::BlackHot;
 }
 
 // ---- Words in the middle
@@ -616,7 +628,7 @@ void SAirHud::DrawWarnings(FSensorPaint& Pen) const
 		{
 			const FSlateFontInfo Font = FSensorPaint::Heavy(19.f, 60);
 			const FVector2f Size = FSensorPaint::Measure(Words, Font);
-			Pen.Box(Pen.Size.X * .5f - Size.X * .5f - 12.f, Y - 2.f, Size.X + 24.f, Size.Y + 4.f, FLinearColor(0.f, 0.f, 0.f, .45f));
+			Pen.Box(Pen.Size.X * .5f - Size.X * .5f - 12.f, Y - 2.f, Size.X + 24.f, Size.Y + 4.f, Pilot->Display.Vision == EVision::BlackHot ? FLinearColor(1.f, 1.f, 1.f, .6f) : FLinearColor(0.f, 0.f, 0.f, .45f));
 			Pen.Text(Pen.Size.X * .5f, Y, Words, Font, .5f, Color);
 		}
 		Y += 38.f;
@@ -663,7 +675,7 @@ void SAirHud::DrawKeys(FSensorPaint& Pen, const UGunshipHub& Hub) const
 	const TCHAR* const (*Rows)[2] = Me.bJet ? Jet : Helicopter;
 	const int32 Count = Me.bJet ? UE_ARRAY_COUNT(Jet) : UE_ARRAY_COUNT(Helicopter);
 	const float X = 28.f, Top = 120.f;
-	Pen.Box(X - 10.f, Top - 10.f, 392.f, Count * 21.f + 44.f, FLinearColor(0.f, 0.f, 0.f, .5f));
+	Pen.Box(X - 10.f, Top - 10.f, 392.f, Count * 21.f + 44.f, Pilot->Display.Vision == EVision::BlackHot ? FLinearColor(1.f, 1.f, 1.f, .6f) : FLinearColor(0.f, 0.f, 0.f, .5f));
 	for (int32 I = 0; I < Count; ++I)
 	{
 		Pen.Text(X, Top + I * 21.f, Rows[I][0], Font, 0.f, Green);
