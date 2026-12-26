@@ -1,0 +1,679 @@
+#include "UI/SGunshipMenu.h"
+
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "GameFramework/PlayerController.h"
+#include "Gunship.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
+#include "InputCoreTypes.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Shared/GunshipHub.h"
+#include "Shared/GunshipSettings.h"
+#include "UI/SensorPaint.h"
+#include "UI/SettingsStore.h"
+
+namespace MenuLocal
+{
+	static const FLinearColor Bright(1.f, 1.f, 1.f, 0.95f);
+	static const FLinearColor Soft(1.f, 1.f, 1.f, 0.55f);
+	static const FLinearColor Faint(1.f, 1.f, 1.f, 0.18f);
+	static const FLinearColor PickedInk(0.f, 0.f, 0.f, 0.92f);
+	static constexpr float RowsX = 112.f;
+	static constexpr float RowsW = 620.f;
+	/** Where values and sliders begin, from the left of the row. */
+	static constexpr float ValueX = 290.f;
+	static constexpr float SliderW = 230.f;
+	static const TCHAR* const Levels[3] = {TEXT("EASY"), TEXT("NORMAL"), TEXT("HARD")};
+	static const TCHAR* const LevelNotes[3] = {TEXT("FEWER ATTACKERS, MISSILES HURT LESS"), TEXT("THE WAY IT IS MEANT"), TEXT("BIG WAVES, MORE ARMOR")};
+	static const TCHAR* const Keys[9][2] = {
+		{TEXT("MOUSE"), TEXT("AIM")},
+		{TEXT("LEFT BUTTON"), TEXT("FIRE")},
+		{TEXT("RIGHT BUTTON"), TEXT("ZOOM")},
+		{TEXT("1 2 3 / WHEEL"), TEXT("25 MM, 40 MM, 105 MM")},
+		{TEXT("V"), TEXT("NEXT PICTURE")},
+		{TEXT("N / T"), TEXT("NIGHT VISION / THERMAL")},
+		{TEXT("F"), TEXT("FLARES")},
+		{TEXT("M"), TEXT("MARKS ON THE SQUAD")},
+		{TEXT("ESC / P"), TEXT("PAUSE")}};
+}
+
+void SGunshipMenu::Construct(const FArguments& InArgs)
+{
+	Player = InArgs._Player;
+	OnChoice = InArgs._OnChoice;
+	Root = InArgs._Page;
+	ForceVolatile(true);
+	FindPlaces();
+	OpenPage(Root);
+}
+
+void SGunshipMenu::FindPlaces()
+{
+	const FString Folder = FPaths::ProjectContentDir() / TEXT("Places");
+	FString Text;
+	TArray<TSharedPtr<FJsonValue>> Entries;
+	if (FFileHelper::LoadFileToString(Text, *(Folder / TEXT("index.json")), FFileHelper::EHashOptions::None, FILEREAD_Silent))
+	{
+		TSharedPtr<FJsonValue> Whole;
+		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
+		if (FJsonSerializer::Deserialize(Reader, Whole) && Whole.IsValid())
+		{
+			const TSharedPtr<FJsonValue>& Top = Whole;
+			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+			if (Top->Type == EJson::Array)
+			{
+				Entries = Top->AsArray();
+			}
+			else if (Top->Type == EJson::Object && Top->AsObject()->TryGetArrayField(TEXT("places"), List) && List)
+			{
+				Entries = *List;
+			}
+		}
+	}
+	for (const TSharedPtr<FJsonValue>& Entry : Entries)
+	{
+		if (!Entry.IsValid() || Entry->Type != EJson::Object)
+		{
+			continue;
+		}
+		const TSharedPtr<FJsonObject> Object = Entry->AsObject();
+		FString Id;
+		if (!Object.IsValid() || !Object->TryGetStringField(TEXT("id"), Id) || Id.IsEmpty())
+		{
+			continue;
+		}
+		FPlace& Place = Places.AddDefaulted_GetRef();
+		Place.Id = FName(*Id);
+		Place.Name = Id;
+		Object->TryGetStringField(TEXT("name"), Place.Name);
+		Object->TryGetStringField(TEXT("biome"), Place.Biome);
+		Object->TryGetBoolField(TEXT("real"), Place.bReal);
+	}
+	if (Places.IsEmpty())
+	{
+		TArray<FString> Files;
+		IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.json")), true, false);
+		Files.Sort();
+		for (const FString& File : Files)
+		{
+			const FString Id = FPaths::GetBaseFilename(File);
+			if (Id != TEXT("index"))
+			{
+				FPlace& Place = Places.AddDefaulted_GetRef();
+				Place.Id = FName(*Id);
+				Place.Name = Id.Replace(TEXT("_"), TEXT(" "));
+			}
+		}
+	}
+	UE_LOG(LogGunship, Log, TEXT("Menu: %d places"), Places.Num());
+
+	UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
+	if (Settings && !Places.IsEmpty() && !CurrentPlace())
+	{
+		Settings->PlaceId = Places[0].Id;
+	}
+}
+
+const SGunshipMenu::FPlace* SGunshipMenu::CurrentPlace() const
+{
+	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
+	return Settings ? Places.FindByPredicate([Settings](const FPlace& Place) { return Place.Id == Settings->PlaceId; }) : nullptr;
+}
+
+void SGunshipMenu::Save() const
+{
+	if (const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get()))
+	{
+		SettingsStore::Save(*Settings);
+	}
+}
+
+void SGunshipMenu::OpenPage(EMenuPage New)
+{
+	const EMenuPage Old = Page;
+	Page = New;
+	Opened = FPlatformTime::Seconds();
+	Dragged = INDEX_NONE;
+	Picked = 0;
+	Rows.Reset();
+
+	const auto Button = [this](const TCHAR* Label, TFunction<void()> Press, bool bBig = false)
+	{
+		FRow& Row = Rows.AddDefaulted_GetRef();
+		Row.Label = Label;
+		Row.Press = MoveTemp(Press);
+		Row.bBig = bBig;
+	};
+	const auto Choice = [this](const TCHAR* Label, TFunction<FString()> Value, TFunction<void(int32)> Step)
+	{
+		FRow& Row = Rows.AddDefaulted_GetRef();
+		Row.Label = Label;
+		Row.Value = MoveTemp(Value);
+		Row.Step = MoveTemp(Step);
+	};
+	const auto Slider = [this](const TCHAR* Label, TFunction<FString()> Value, TFunction<float()> Part, TFunction<void(float)> SetPart)
+	{
+		FRow& Row = Rows.AddDefaulted_GetRef();
+		Row.Label = Label;
+		Row.Value = MoveTemp(Value);
+		Row.Part = MoveTemp(Part);
+		Row.SetPart = MoveTemp(SetPart);
+	};
+
+	const TWeakObjectPtr<UGunshipSettings> Settings = UGunshipSettings::Get(Player.Get());
+
+	switch (New)
+	{
+	case EMenuPage::Main:
+		Button(TEXT("PLAY"), [this] { Choose(EMenuChoice::Play); }, true);
+		Choice(TEXT("PLACE"),
+			[this, Settings]() -> FString
+			{
+				if (const FPlace* Place = CurrentPlace())
+				{
+					return Place->Name.ToUpper();
+				}
+				return Settings.IsValid() ? Settings->PlaceId.ToString().ToUpper() : FString();
+			},
+			[this, Settings](int32 Way)
+			{
+				if (Settings.IsValid() && !Places.IsEmpty())
+				{
+					const FPlace* Place = CurrentPlace();
+					const int32 Index = Place ? static_cast<int32>(Place - Places.GetData()) : 0;
+					Settings->PlaceId = Places[(Index + Way + Places.Num()) % Places.Num()].Id;
+				}
+			});
+		Choice(TEXT("TIME"),
+			[Settings]() -> FString { return Settings.IsValid() && !Settings->bNight ? TEXT("DAY") : TEXT("NIGHT"); },
+			[Settings](int32) { if (Settings.IsValid()) { Settings->bNight = !Settings->bNight; } });
+		Choice(TEXT("DIFFICULTY"),
+			[Settings]() -> FString { return MenuLocal::Levels[Settings.IsValid() ? FMath::Clamp(Settings->Difficulty, 0, 2) : 1]; },
+			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->Difficulty = (FMath::Clamp(Settings->Difficulty, 0, 2) + Way + 3) % 3; } });
+		Button(TEXT("SETTINGS"), [this] { OpenPage(EMenuPage::Settings); });
+		Button(TEXT("CONTROLS"), [this] { OpenPage(EMenuPage::Controls); });
+		Button(TEXT("QUIT"), [this] { Choose(EMenuChoice::Quit); });
+		break;
+
+	case EMenuPage::Settings:
+		Slider(TEXT("MOUSE SPEED"),
+			[Settings] { return FString::Printf(TEXT("%.2f"), Settings.IsValid() ? Settings->MouseSpeed : 1.f); },
+			[Settings] { return Settings.IsValid() ? (Settings->MouseSpeed - 0.2f) / 2.8f : 0.3f; },
+			[Settings](float Part) { if (Settings.IsValid()) { Settings->MouseSpeed = 0.2f + FMath::Clamp(Part, 0.f, 1.f) * 2.8f; } });
+		Slider(TEXT("VOLUME"),
+			[Settings] { return FString::Printf(TEXT("%.0f%%"), (Settings.IsValid() ? Settings->Volume : 1.f) * 100.f); },
+			[Settings] { return Settings.IsValid() ? Settings->Volume : 1.f; },
+			[Settings](float Part) { if (Settings.IsValid()) { Settings->Volume = FMath::Clamp(Part, 0.f, 1.f); } });
+		Button(TEXT("BACK"), [this] { GoBack(); });
+		break;
+
+	case EMenuPage::Controls:
+		Button(TEXT("BACK"), [this] { GoBack(); });
+		break;
+
+	case EMenuPage::Pause:
+		Button(TEXT("RESUME"), [this] { Choose(EMenuChoice::Resume); }, true);
+		Button(TEXT("RESTART"), [this] { Choose(EMenuChoice::Play); });
+		Button(TEXT("SETTINGS"), [this] { OpenPage(EMenuPage::Settings); });
+		Button(TEXT("CONTROLS"), [this] { OpenPage(EMenuPage::Controls); });
+		Button(TEXT("MAIN MENU"), [this] { Choose(EMenuChoice::MainMenu); });
+		break;
+
+	case EMenuPage::End:
+		Button(TEXT("AGAIN"), [this] { Choose(EMenuChoice::Play); }, true);
+		Button(TEXT("MAIN MENU"), [this] { Choose(EMenuChoice::MainMenu); });
+		break;
+	}
+
+	// Coming back: stand on the row that led there
+	if (Old == EMenuPage::Settings || Old == EMenuPage::Controls)
+	{
+		const FString From = Old == EMenuPage::Settings ? TEXT("SETTINGS") : TEXT("CONTROLS");
+		Picked = FMath::Max(Rows.IndexOfByPredicate([&From](const FRow& Row) { return Row.Label == From; }), 0);
+	}
+}
+
+void SGunshipMenu::GoBack()
+{
+	if (Page != Root)
+	{
+		Save();
+		OpenPage(Root);
+	}
+	else if (Page == EMenuPage::Pause)
+	{
+		Choose(EMenuChoice::Resume);
+	}
+}
+
+void SGunshipMenu::Choose(EMenuChoice What)
+{
+	if (bChosen)
+	{
+		return;
+	}
+	bChosen = true;
+	Save();
+	// May take this widget off the screen: nothing may come after it
+	OnChoice.ExecuteIfBound(What);
+}
+
+void SGunshipMenu::Sound(const TCHAR* Name) const
+{
+	if (UGunshipHub* Hub = UGunshipHub::Get(Player.Get()))
+	{
+		Hub->OnUiSound.Broadcast(FName(Name));
+	}
+}
+
+void SGunshipMenu::Pick(int32 Row, bool bSound)
+{
+	if (Rows.IsValidIndex(Row) && Row != Picked)
+	{
+		Picked = Row;
+		if (bSound)
+		{
+			Sound(TEXT("hover"));
+		}
+	}
+}
+
+void SGunshipMenu::PressRow(int32 Row)
+{
+	if (!Rows.IsValidIndex(Row))
+	{
+		return;
+	}
+	if (Rows[Row].Press)
+	{
+		Sound(TEXT("click"));
+		// A copy: the function may throw all rows away
+		const TFunction<void()> Press = Rows[Row].Press;
+		Press();
+	}
+	else if (Rows[Row].Step)
+	{
+		StepRow(Row, 1);
+	}
+}
+
+void SGunshipMenu::StepRow(int32 Row, int32 Way)
+{
+	if (!Rows.IsValidIndex(Row))
+	{
+		return;
+	}
+	if (Rows[Row].Step)
+	{
+		Sound(TEXT("click"));
+		Rows[Row].Step(Way);
+		Save();
+	}
+	else if (Rows[Row].SetPart && Rows[Row].Part)
+	{
+		Sound(TEXT("hover"));
+		Rows[Row].SetPart(Rows[Row].Part() + Way * 0.05f);
+	}
+}
+
+FReply SGunshipMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
+{
+	const FKey Key = InKeyEvent.GetKey();
+	const int32 Count = FMath::Max(Rows.Num(), 1);
+	if (Key == EKeys::Up || Key == EKeys::W)
+	{
+		Pick((Picked + Count - 1) % Count);
+	}
+	else if (Key == EKeys::Down || Key == EKeys::S)
+	{
+		Pick((Picked + 1) % Count);
+	}
+	else if (Key == EKeys::Left || Key == EKeys::A)
+	{
+		StepRow(Picked, -1);
+	}
+	else if (Key == EKeys::Right || Key == EKeys::D)
+	{
+		StepRow(Picked, 1);
+	}
+	else if (Key == EKeys::Enter || Key == EKeys::SpaceBar)
+	{
+		if (!InKeyEvent.IsRepeat())
+		{
+			PressRow(Picked);
+		}
+	}
+	else if (Key == EKeys::Escape || (Key == EKeys::P && Root == EMenuPage::Pause))
+	{
+		if (!InKeyEvent.IsRepeat())
+		{
+			GoBack();
+		}
+	}
+	else
+	{
+		return FReply::Unhandled();
+	}
+	return FReply::Handled();
+}
+
+FReply SGunshipMenu::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
+{
+	const FVector2f Point = FSensorPaint::ToDesign(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
+	if (Dragged != INDEX_NONE)
+	{
+		Drag(Point);
+		return FReply::Handled();
+	}
+	// Only a mouse that really moves: else it would fight with the arrow keys
+	const int32 Row = MouseEvent.GetCursorDelta().IsNearlyZero() ? INDEX_NONE : RowAt(Point);
+	if (Row != INDEX_NONE)
+	{
+		Pick(Row);
+	}
+	return FReply::Handled();
+}
+
+void SGunshipMenu::Drag(const FVector2f& Point)
+{
+	if (Rows.IsValidIndex(Dragged) && Rows[Dragged].SetPart)
+	{
+		Rows[Dragged].SetPart((Point.X - MenuLocal::RowsX - MenuLocal::ValueX) / MenuLocal::SliderW);
+	}
+}
+
+FReply SGunshipMenu::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
+{
+	const TSharedRef<SWidget> Me = AsShared();
+	if (MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
+	{
+		const FVector2f Point = FSensorPaint::ToDesign(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
+		const int32 Row = RowAt(Point);
+		if (Row != INDEX_NONE)
+		{
+			Pick(Row, false);
+			if (Rows[Row].SetPart)
+			{
+				Sound(TEXT("click"));
+				Dragged = Row;
+				Drag(Point);
+				return FReply::Handled().CaptureMouse(Me).SetUserFocus(Me);
+			}
+			if (Rows[Row].Step)
+			{
+				// The arrow on the left goes back, all the rest goes on
+				const float X = Point.X - MenuLocal::RowsX - MenuLocal::ValueX;
+				StepRow(Row, X > -20.f && X < 40.f ? -1 : 1);
+			}
+			else
+			{
+				PressRow(Row);
+				// The menu may be closed by now, then the game has the focus
+				return FReply::Handled();
+			}
+		}
+	}
+	return FReply::Handled().SetUserFocus(Me);
+}
+
+FReply SGunshipMenu::OnMouseButtonDoubleClick(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
+{
+	return OnMouseButtonDown(MyGeometry, MouseEvent);
+}
+
+FReply SGunshipMenu::OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
+{
+	if (Dragged != INDEX_NONE)
+	{
+		Dragged = INDEX_NONE;
+		Save();
+		return FReply::Handled().ReleaseMouseCapture();
+	}
+	return FReply::Handled();
+}
+
+float SGunshipMenu::RowHeight(int32 Row) const
+{
+	return Rows.IsValidIndex(Row) && Rows[Row].bBig ? 72.f : 50.f;
+}
+
+float SGunshipMenu::RowTop(int32 Row) const
+{
+	float Top = 390.f;
+	if (Page == EMenuPage::Controls)
+	{
+		Top = 760.f;
+	}
+	else if (Page == EMenuPage::End)
+	{
+		Top = 720.f;
+	}
+	for (int32 Index = 0; Index < Row; ++Index)
+	{
+		Top += RowHeight(Index) + (Rows[Index].bBig ? 16.f : 6.f);
+	}
+	return Top;
+}
+
+int32 SGunshipMenu::RowAt(const FVector2f& Point) const
+{
+	for (int32 Row = 0; Row < Rows.Num(); ++Row)
+	{
+		const float Top = RowTop(Row);
+		if (Point.X >= MenuLocal::RowsX && Point.X <= MenuLocal::RowsX + MenuLocal::RowsW && Point.Y >= Top && Point.Y <= Top + RowHeight(Row))
+		{
+			return Row;
+		}
+	}
+	return INDEX_NONE;
+}
+
+int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
+{
+	using namespace MenuLocal;
+	FSensorPaint Pen(AllottedGeometry, OutDrawElements, LayerId);
+	Pen.bShadow = false;
+	const FVector2f Size = Pen.Size;
+	const float In = FMath::Clamp(static_cast<float>(FPlatformTime::Seconds() - Opened) * 6.f, 0.f, 1.f);
+
+	// The town stays visible on the right
+	Pen.Box(0.f, 0.f, Size.X, Size.Y, FLinearColor(0.f, 0.f, 0.f, Root == EMenuPage::Main ? 0.22f : 0.5f));
+	Pen.Up();
+	Pen.Fade(0.f, 0.f, FMath::Min(1150.f, Size.X), Size.Y, FLinearColor(0.f, 0.f, 0.f, 0.9f), FLinearColor(0.f, 0.f, 0.f, 0.f), true);
+	Pen.Up();
+	Pen.Corners(44.f, 44.f, Size.X - 88.f, Size.Y - 88.f, 54.f, 3.f, Bright);
+
+	// Name of the page
+	FString Title = TEXT("GUNSHIP");
+	FString Under = TEXT("COVER THE SQUAD FROM ABOVE");
+	if (Page == EMenuPage::Settings)
+	{
+		Title = TEXT("SETTINGS");
+		Under = TEXT("KEPT FOR NEXT TIME");
+	}
+	else if (Page == EMenuPage::Controls)
+	{
+		Title = TEXT("CONTROLS");
+		Under = TEXT("YOU ARE THE GUNNER, THE PLANE FLIES ITSELF");
+	}
+	else if (Page == EMenuPage::Pause)
+	{
+		Title = TEXT("PAUSED");
+		Under = TEXT("HOLDING THE ORBIT");
+	}
+	else if (Page == EMenuPage::End)
+	{
+		const UGunshipHub* Hub = UGunshipHub::Get(Player.Get());
+		const bool bWon = Hub && Hub->Phase == EMissionPhase::Won;
+		Title = bWon ? TEXT("SQUAD OUT") : TEXT("MISSION LOST");
+		Under = TEXT("THEY ARE ON THEIR WAY HOME");
+		if (!bWon)
+		{
+			Under = Hub ? Hub->EndReason.ToString().ToUpper() : FString();
+		}
+	}
+	Pen.Text(RowsX - 6.f, 150.f, Title, FSensorPaint::Heavy(66.f, 90), 0.f, Bright);
+	Pen.Text(RowsX, 268.f, Under, FSensorPaint::Mono(13.f, 160), 0.f, Soft);
+	// A range scale as the dividing line
+	Pen.Box(RowsX, 318.f, RowsW, 2.f, Soft);
+	for (int32 Notch = 0; Notch <= 20; ++Notch)
+	{
+		Pen.Box(RowsX + Notch * (RowsW - 2.f) / 20.f, 320.f, 2.f, Notch % 5 == 0 ? 14.f : 7.f, Soft);
+	}
+
+	Pen.Opacity = In;
+	if (Page == EMenuPage::Controls)
+	{
+		DrawControls(Pen);
+	}
+	else if (Page == EMenuPage::End)
+	{
+		DrawResult(Pen);
+	}
+	else if (Page == EMenuPage::Main)
+	{
+		DrawPlaceCard(Pen);
+	}
+	DrawRows(Pen);
+	Pen.Opacity = 1.f;
+
+	Pen.Text(RowsX, Size.Y - 92.f, TEXT("MAP DATA \u00A9 OPENSTREETMAP CONTRIBUTORS"), FSensorPaint::Mono(8.f, 80), 0.f, Soft);
+	return Pen.GetLayer();
+}
+
+void SGunshipMenu::DrawRows(FSensorPaint& Pen) const
+{
+	using namespace MenuLocal;
+	// First all the bars, then all the text over them
+	for (int32 Row = 0; Row < Rows.Num(); ++Row)
+	{
+		const float Top = RowTop(Row), Height = RowHeight(Row);
+		if (Row == Picked)
+		{
+			Pen.Box(RowsX, Top, RowsW, Height, Bright);
+		}
+		else
+		{
+			Pen.Box(RowsX, Top, 3.f, Height, Rows[Row].bBig ? Bright : Faint);
+		}
+	}
+	Pen.Up();
+	for (int32 Row = 0; Row < Rows.Num(); ++Row)
+	{
+		const FRow& Item = Rows[Row];
+		const float Top = RowTop(Row), Height = RowHeight(Row);
+		const float Middle = Top + Height * 0.5f;
+		const bool bPicked = Row == Picked;
+		const FLinearColor Color = bPicked ? PickedInk : Bright;
+		const FSlateFontInfo Font = Item.bBig ? FSensorPaint::Bold(28.f, 160) : FSensorPaint::Mono(16.f, 90);
+		Pen.Text(RowsX + 24.f, Middle - FSensorPaint::Measure(Item.Label, Font).Y * 0.5f, Item.Label, Font, 0.f, Color);
+		if (Item.bBig && bPicked)
+		{
+			// The small box cross of the 40 mm
+			const float X = RowsX + RowsW - 46.f;
+			Pen.Corners(X - 16.f, Middle - 14.f, 32.f, 28.f, 8.f, 3.f, Color);
+			Pen.Box(X - 6.f, Middle - 1.f, 12.f, 2.f, Color);
+			Pen.Box(X - 1.f, Middle - 6.f, 2.f, 12.f, Color);
+		}
+		if (!Item.Value)
+		{
+			continue;
+		}
+		const FString Value = Item.Value();
+		const float X = RowsX + ValueX;
+		if (Item.Part)
+		{
+			const float Part = FMath::Clamp(Item.Part(), 0.f, 1.f);
+			Pen.Box(X, Middle - 1.f, SliderW, 2.f, FLinearColor(Color.R, Color.G, Color.B, 0.4f));
+			Pen.Box(X, Middle - 3.f, SliderW * Part, 6.f, Color);
+			Pen.Box(X + SliderW * Part - 4.f, Middle - 11.f, 8.f, 22.f, Color);
+			Pen.Text(RowsX + RowsW - 20.f, Middle - FSensorPaint::Measure(Value, Font).Y * 0.5f, Value, Font, 1.f, Color);
+			continue;
+		}
+		// Long names of places get smaller letters instead of running out
+		const float Right = RowsX + RowsW - 24.f;
+		float Points = 16.f;
+		while (Points > 8.f && FSensorPaint::Measure(Value, FSensorPaint::Mono(Points, 40)).X > Right - X - 52.f)
+		{
+			Points -= 1.f;
+		}
+		const FSlateFontInfo ValueFont = FSensorPaint::Mono(Points, 40);
+		Pen.Text((X + Right) * 0.5f, Middle - FSensorPaint::Measure(Value, ValueFont).Y * 0.5f, Value, ValueFont, 0.5f, Color);
+		const FLinearColor Arrow = bPicked ? Color : Soft;
+		Pen.Path({FVector2f(X + 9.f, Middle - 8.f), FVector2f(X, Middle), FVector2f(X + 9.f, Middle + 8.f)}, 2.f, Arrow);
+		Pen.Path({FVector2f(Right - 9.f, Middle - 8.f), FVector2f(Right, Middle), FVector2f(Right - 9.f, Middle + 8.f)}, 2.f, Arrow);
+	}
+}
+
+void SGunshipMenu::DrawControls(FSensorPaint& Pen) const
+{
+	using namespace MenuLocal;
+	const FSlateFontInfo Font = FSensorPaint::Mono(14.f, 50);
+	float Y = 370.f;
+	for (int32 Line = 0; Line < 9; ++Line)
+	{
+		Pen.Text(RowsX, Y, Keys[Line][0], Font, 0.f, Bright);
+		Pen.Text(RowsX + ValueX, Y, Keys[Line][1], Font, 0.f, Soft);
+		Pen.Box(RowsX, Y + 30.f, RowsW, 1.f, Faint);
+		Y += 40.f;
+	}
+}
+
+void SGunshipMenu::DrawPlaceCard(FSensorPaint& Pen) const
+{
+	using namespace MenuLocal;
+	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
+	const float Right = Pen.Size.X - 84.f;
+	const float Y = Pen.Size.Y - 250.f;
+	Pen.bShadow = true;
+	if (const FPlace* Place = CurrentPlace())
+	{
+		Pen.Text(Right, Y, Place->bReal ? TEXT("REAL TOWN") : TEXT("MADE UP TOWN"), FSensorPaint::Mono(11.f, 160), 1.f, Soft);
+		const FString Whole = Place->Name.ToUpper();
+		FString Town, Country;
+		if (!Whole.Split(TEXT(","), &Town, &Country))
+		{
+			Town = Whole;
+		}
+		Country.TrimStartAndEndInline();
+		Pen.Text(Right, Y + 22.f, Town, FSensorPaint::Heavy(34.f, 60), 1.f, Bright);
+		if (!Country.IsEmpty() && !Place->Biome.IsEmpty())
+		{
+			Country += TEXT(" / ");
+		}
+		Pen.Text(Right, Y + 82.f, Country + Place->Biome.ToUpper(), FSensorPaint::Mono(13.f, 100), 1.f, Bright);
+	}
+	if (Settings)
+	{
+		Pen.Text(Right, Y + 114.f, LevelNotes[FMath::Clamp(Settings->Difficulty, 0, 2)], FSensorPaint::Mono(10.f, 80), 1.f, Soft);
+	}
+	Pen.bShadow = false;
+}
+
+void SGunshipMenu::DrawResult(FSensorPaint& Pen) const
+{
+	using namespace MenuLocal;
+	const UGunshipHub* Hub = UGunshipHub::Get(Player.Get());
+	if (!Hub)
+	{
+		return;
+	}
+	float Y = 370.f;
+	const auto Line = [&](const TCHAR* Label, const FString& Value)
+	{
+		Pen.Text(RowsX, Y + 8.f, Label, FSensorPaint::Mono(14.f, 100), 0.f, Soft);
+		Pen.Text(RowsX + RowsW, Y, Value, FSensorPaint::Bold(22.f, 40), 1.f, Bright);
+		Pen.Box(RowsX, Y + 46.f, RowsW, 1.f, Faint);
+		Y += 60.f;
+	};
+	const int32 Seconds = FMath::FloorToInt32(Hub->MissionTime);
+	Line(TEXT("SCORE"), FString::FromInt(FMath::Max(Hub->Score, 0)));
+	Line(TEXT("KILLS"), FString::FromInt(Hub->Kills));
+	Line(TEXT("VEHICLES"), FString::FromInt(Hub->VehicleKills));
+	Line(TEXT("SQUAD ALIVE"), FString::Printf(TEXT("%d OF %d"), Hub->SquadAlive, Hub->SquadTotal));
+	Line(TEXT("TIME"), FString::Printf(TEXT("%02d:%02d"), Seconds / 60, Seconds % 60));
+}

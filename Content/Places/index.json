@@ -1,0 +1,30 @@
+[
+	{
+		"id": "ouarzazate",
+		"name": "Ouarzazate, Morocco",
+		"biome": "desert",
+		"real": true,
+		"attribution": "Map data (c) OpenStreetMap contributors"
+	},
+	{
+		"id": "longyearbyen",
+		"name": "Longyearbyen, Svalbard",
+		"biome": "snow",
+		"real": true,
+		"attribution": "Map data (c) OpenStreetMap contributors"
+	},
+	{
+		"id": "paraty",
+		"name": "Paraty, Brazil",
+		"biome": "jungle",
+		"real": true,
+		"attribution": "Map data (c) OpenStreetMap contributors"
+	},
+	{
+		"id": "outpost",
+		"name": "Outpost Kestrel",
+		"biome": "temperate",
+		"real": false,
+		"attribution": "Invented place. Other places: Map data (c) OpenStreetMap contributors"
+	}
+]
