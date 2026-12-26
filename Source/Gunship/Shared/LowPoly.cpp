@@ -17,7 +17,107 @@ void FLowPoly::AddTri(const FVector& A, const FVector& B, const FVector& C, cons
 	Points.Add(At.TransformPosition(A));
 	Points.Add(At.TransformPosition(bMirrored ? C : B));
 	Points.Add(At.TransformPosition(bMirrored ? B : C));
+	Bends.AddZeroed(3);
 	Colors.Add(Color);
+}
+
+void FLowPoly::AddSmoothTri(const FVector& A, const FVector& B, const FVector& C, const FVector& NormalA, const FVector& NormalB, const FVector& NormalC, const FLinearColor& Color)
+{
+	const FVector Scale = At.GetScale3D();
+	const auto Bend = [&](const FVector& Normal) { return At.GetRotation().RotateVector(Normal / Scale).GetSafeNormal(); };
+	const FVector P0 = At.TransformPosition(A), P1 = At.TransformPosition(B), P2 = At.TransformPosition(C);
+	const FVector N0 = Bend(NormalA), N1 = Bend(NormalB), N2 = Bend(NormalC);
+	const bool bOut = FVector::DotProduct(FVector::CrossProduct(P1 - P0, P2 - P0), N0 + N1 + N2) >= 0.0;
+	Points.Append({P0, bOut ? P1 : P2, bOut ? P2 : P1});
+	Bends.Append({N0, bOut ? N1 : N2, bOut ? N2 : N1});
+	Colors.Add(Color);
+}
+
+void FLowPoly::AddEgg(const FVector& Center, const FVector& Radii, const FLinearColor& Color, const FRotator& Turn, int32 Sides)
+{
+	const int32 Rings = FMath::Max(Sides / 2, 3);
+	const auto Unit = [&](int32 Ring, int32 Side)
+	{
+		double SinUp, CosUp, SinRound, CosRound;
+		FMath::SinCos(&SinUp, &CosUp, UE_DOUBLE_PI * Ring / Rings);
+		FMath::SinCos(&SinRound, &CosRound, UE_DOUBLE_TWO_PI * (Side % Sides) / Sides);
+		return FVector(SinUp * CosRound, SinUp * SinRound, CosUp);
+	};
+	const auto Place = [&](const FVector& Way) { return Center + Turn.RotateVector(Way * Radii); };
+	const auto Normal = [&](const FVector& Way) { return Turn.RotateVector((Way / Radii).GetSafeNormal()); };
+	for (int32 Ring = 0; Ring < Rings; ++Ring)
+	{
+		for (int32 Side = 0; Side < Sides; ++Side)
+		{
+			const FVector A = Unit(Ring, Side), B = Unit(Ring + 1, Side), C = Unit(Ring + 1, Side + 1), D = Unit(Ring, Side + 1);
+			if (Ring < Rings - 1)
+			{
+				AddSmoothTri(Place(A), Place(B), Place(C), Normal(A), Normal(B), Normal(C), Color);
+			}
+			if (Ring > 0)
+			{
+				AddSmoothTri(Place(A), Place(C), Place(D), Normal(A), Normal(C), Normal(D), Color);
+			}
+		}
+	}
+}
+
+void FLowPoly::AddNoodle(TConstArrayView<FVector> Way, TConstArrayView<double> Radii, const FLinearColor& Color, int32 Sides)
+{
+	if (Way.Num() < 2 || Radii.Num() != Way.Num() || Sides < 3)
+	{
+		return;
+	}
+	constexpr int32 Steps = 5;
+	TArray<FVector> Line;
+	TArray<double> Thick;
+	for (int32 Index = 0; Index + 1 < Way.Num(); ++Index)
+	{
+		const FVector P1 = Way[Index], P2 = Way[Index + 1];
+		const FVector P0 = Index > 0 ? Way[Index - 1] : P1 * 2.0 - P2;
+		const FVector P3 = Index + 2 < Way.Num() ? Way[Index + 2] : P2 * 2.0 - P1;
+		for (int32 Step = 0; Step < Steps; ++Step)
+		{
+			const double T = static_cast<double>(Step) / Steps;
+			Line.Add(0.5 * (P1 * 2.0 + (P2 - P0) * T + (P0 * 2.0 - P1 * 5.0 + P2 * 4.0 - P3) * T * T + (P1 * 3.0 - P0 - P2 * 3.0 + P3) * T * T * T));
+			Thick.Add(FMath::Lerp(Radii[Index], Radii[Index + 1], T));
+		}
+	}
+	Line.Add(Way.Last());
+	Thick.Add(Radii.Last());
+
+	// The frame is carried along the line, or the tube would twist
+	TArray<FVector> Us, Vs;
+	FVector U = FVector::ZeroVector, V;
+	for (int32 Index = 0; Index < Line.Num(); ++Index)
+	{
+		const FVector Along = (Line[FMath::Min(Index + 1, Line.Num() - 1)] - Line[FMath::Max(Index - 1, 0)]).GetSafeNormal();
+		if (Index == 0)
+		{
+			Along.FindBestAxisVectors(U, V);
+		}
+		U = (U - Along * FVector::DotProduct(U, Along)).GetSafeNormal();
+		Us.Add(U);
+		Vs.Add(FVector::CrossProduct(Along, U));
+	}
+	const auto Rim = [&](int32 Index, int32 Side)
+	{
+		const double Angle = UE_DOUBLE_TWO_PI * (Side % Sides) / Sides;
+		return Us[Index] * FMath::Cos(Angle) + Vs[Index] * FMath::Sin(Angle);
+	};
+	for (int32 Index = 0; Index + 1 < Line.Num(); ++Index)
+	{
+		for (int32 Side = 0; Side < Sides; ++Side)
+		{
+			const FVector A = Rim(Index, Side), B = Rim(Index, Side + 1), C = Rim(Index + 1, Side + 1), D = Rim(Index + 1, Side);
+			const FVector PA = Line[Index] + A * Thick[Index], PB = Line[Index] + B * Thick[Index];
+			const FVector PC = Line[Index + 1] + C * Thick[Index + 1], PD = Line[Index + 1] + D * Thick[Index + 1];
+			AddSmoothTri(PA, PB, PC, A, B, C, Color);
+			AddSmoothTri(PA, PC, PD, A, C, D, Color);
+		}
+	}
+	AddEgg(Line[0], FVector(Thick[0]), Color, FRotator::ZeroRotator, Sides);
+	AddEgg(Line.Last(), FVector(Thick.Last()), Color, FRotator::ZeroRotator, Sides);
 }
 
 void FLowPoly::AddQuad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FLinearColor& Color)
@@ -119,7 +219,8 @@ UE::Geometry::FDynamicMesh3 FLowPoly::MakeDynamic() const
 		const int32 Id = Mesh.AppendTriangle(Corners);
 		if (Id >= 0)
 		{
-			const int32 N0 = Normals->AppendElement(Normal), N1 = Normals->AppendElement(Normal), N2 = Normals->AppendElement(Normal);
+			const auto Bend = [&](int32 Corner) { const FVector& Own = Bends[Tri * 3 + Corner]; return Own.IsZero() ? Normal : FVector3f(Own); };
+			const int32 N0 = Normals->AppendElement(Bend(0)), N1 = Normals->AppendElement(Bend(2)), N2 = Normals->AppendElement(Bend(1));
 			Normals->SetTriangle(Id, FIndex3i(N0, N1, N2));
 			const int32 C0 = Paint->AppendElement(Color), C1 = Paint->AppendElement(Color), C2 = Paint->AppendElement(Color);
 			Paint->SetTriangle(Id, FIndex3i(C0, C1, C2));
@@ -160,7 +261,8 @@ UStaticMesh* FLowPoly::MakeStatic(FName Name) const
 			const FVertexID Vertex = Description.CreateVertex();
 			Places[Vertex] = FVector3f(Points[Tri * 3 + Order[Corner]]);
 			Corners[Corner] = Description.CreateVertexInstance(Vertex);
-			Normals[Corners[Corner]] = FVector3f(Normal);
+			const FVector& Own = Bends[Tri * 3 + Order[Corner]];
+			Normals[Corners[Corner]] = FVector3f(Own.IsZero() ? Normal : Own);
 			Tangents[Corners[Corner]] = FVector3f(Tangent);
 			Signs[Corners[Corner]] = 1.f;
 			Paint[Corners[Corner]] = FVector4f(Colors[Tri]);

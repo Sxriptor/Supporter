@@ -57,7 +57,8 @@ void AAirFlight::FlyJet(const FAirCommand& I,float Dt,FRotator& R,const FVector&
 	R.Yaw += YawRate*Dt;
 
 	const double Low = FMath::Clamp((9600-Airspeed)/2000.,0.,1.);
-	const double Guard = FMath::Clamp((8500-Clearance-Motion.Z*2.)/5200.,0.,1.);
+	// Only the computer is pulled up from the ground
+	const double Guard = IsHandFlown() ? 0. : FMath::Clamp((8500-Clearance-Motion.Z*2.)/5200.,0.,1.);
 	double Pull = FMath::Clamp(double(I.Pitch)+I.Lift*32,-38.,38.)*Authority;
 	Pull = FMath::Lerp(Pull,FMath::Min(Pull,(-9.-R.Pitch)*2.),Low);
 	Pull = FMath::Lerp(Pull,FMath::Max(Pull,(8.-R.Pitch)*3.),Guard);

@@ -10,7 +10,8 @@ namespace GroundModels
 	/** The same colours the squad wears. */
 	static const FLinearColor Sleeve(0.04f, 0.13f, 0.14f);
 	static const FLinearColor Cuff(0.03f, 0.10f, 0.12f);
-	static const FLinearColor Glove(0.07f, 0.06f, 0.05f);
+	/** Noodle people are blue. */
+	static const FLinearColor Skin(0.12f, 0.36f, 0.78f);
 
 	UStaticMesh* Rifle()
 	{
@@ -57,11 +58,14 @@ namespace GroundModels
 	{
 		return LowPoly::GetMesh(TEXT("Ground_LeftArm"), [](FLowPoly& M)
 		{
-			M.AddBox(FVector(30, -0.6, -3.2), FVector(10, 7.4, 4), Glove);
-			M.AddBox(FVector(31, -3.7, -0.6), FVector(8.5, 2, 5), Glove);
-			M.AddBox(FVector(29, 3.4, -1.2), FVector(8, 1.8, 3.6), Glove);
-			M.AddBar(FVector(27, -3, -6), FVector(21, -7, -10), 3.6, 4.2, Cuff);
-			M.AddBar(FVector(21, -7, -10), FVector(-14, -21, -29), 4.4, 6.4, Sleeve);
+			M.AddEgg(FVector(30, -0.8, -3.6), FVector(5.6, 4.6, 3.2), Skin);
+			for (int32 Finger = 0; Finger < 3; ++Finger)
+			{
+				M.AddEgg(FVector(27.5 + Finger * 3.4, -3.9, -0.6), FVector(1.9, 1.7, 3.2), Skin, FRotator::ZeroRotator, 10);
+			}
+			M.AddEgg(FVector(28, 3.6, -1.0), FVector(3.6, 1.7, 2.2), Skin, FRotator::ZeroRotator, 10);
+			M.AddNoodle({FVector(29, -1.5, -5), FVector(19, -8, -13), FVector(4, -12, -24), FVector(-14, -21, -31)}, {2.9, 3.1, 3.4, 4.2}, Sleeve, 14);
+			M.AddEgg(FVector(27, -3, -6.6), FVector(4.0, 4.0, 4.0), Cuff);
 		});
 	}
 
@@ -69,10 +73,10 @@ namespace GroundModels
 	{
 		return LowPoly::GetMesh(TEXT("Ground_RightArm"), [](FLowPoly& M)
 		{
-			M.AddBox(FVector(-4.6, 0.6, -6.8), FVector(7.4, 6.4, 8), Glove, FRotator(-18, 0, 0));
-			M.AddBox(FVector(1.2, 1.8, -4), FVector(6.5, 1.8, 1.8), Glove);
-			M.AddBar(FVector(-8, 1.6, -8.5), FVector(-13, 4, -12), 3.7, 4.2, Cuff);
-			M.AddBar(FVector(-13, 4, -12), FVector(-42, 16, -30), 4.4, 6.6, Sleeve);
+			M.AddEgg(FVector(-4.8, 0.6, -6.8), FVector(4.2, 3.9, 4.8), Skin, FRotator(-18, 0, 0));
+			M.AddEgg(FVector(1.2, 1.9, -4), FVector(3.6, 1.4, 1.4), Skin, FRotator::ZeroRotator, 10);
+			M.AddNoodle({FVector(-6, 1, -8.5), FVector(-14, 6, -16), FVector(-26, 9, -23), FVector(-42, 16, -31)}, {2.9, 3.1, 3.5, 4.4}, Sleeve, 14);
+			M.AddEgg(FVector(-8.6, 2, -10.4), FVector(3.9), Cuff);
 		});
 	}
 

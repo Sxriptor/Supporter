@@ -16,6 +16,8 @@ class SWidget;
 struct FAirCommand
 {
 	float Forward = 0, Side = 0, Lift = 0, Turn = 0, Pitch = 0;
+	/** Degrees in this frame, for a helicopter flown by a player. */
+	float Bank = 0;
 	bool bBoost = false, bSeek = false;
 	bool bFire = false, bRocket = false, bFlare = false, bView = false, bNight = false;
 	FVector Aim = FVector::ZeroVector;
@@ -57,6 +59,8 @@ public:
 	void Launch(bool bAutomatic, bool bEnemy = false, bool bFast = false);
 	UPROPERTY(Replicated) bool bHostile = false;
 	bool IsJet() const { return bJet; }
+	/** Flown into something, not shot down. Known at the host. */
+	bool HasCrashed() const { return bCrashed; }
 	bool IsUp() const { return SentHull > 0.f; }
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
@@ -70,6 +74,7 @@ public:
 	virtual float TakeDamage(float Amount, const FDamageEvent&, AController*, AActor*) override;
 
 private:
+	bool bCrashed = false;
 	UPROPERTY() TObjectPtr<UCameraComponent> Lens;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Motor;
@@ -111,6 +116,7 @@ private:
 	UFUNCTION(Server, Reliable) void ServerGun(const TArray<FAirShot>& Shots);
 	UFUNCTION(Server, Reliable) void ServerRocket(FVector_NetQuantize From, FVector_NetQuantize Velocity, AAirFlight* Target);
 	UFUNCTION(Server, Reliable) void ServerFlare();
+	UFUNCTION(Server, Reliable) void ServerCrash(float Damage);
 	UFUNCTION(NetMulticast, Reliable) void SendRocket(FVector_NetQuantize From, FVector_NetQuantize Velocity, AAirFlight* Target);
 	UFUNCTION() void OnRep_State();
 	UFUNCTION() void OnRep_Hull();
@@ -143,6 +149,19 @@ private:
 	void FlyJet(const FAirCommand& I, float Dt, FRotator& R, const FVector& At);
 	void Seek(const FAirCommand& I, float Dt);
 	void IntegrateFlight(const FAirCommand& I, float Dt, FRotator& R, FVector& At, APlaceBase* Place);
+	/** A player's helicopter: turns at the rate that is asked for and stays like that. Nothing levels it. */
+	void FlyAcro(const FAirCommand& I, float Dt, FRotator& R, const FVector& At);
+	/** What a player hits on the way from Old to At: lands, breaks something or crashes. True if that was the end. */
+	bool Touch(const FVector& Old, FVector& At, FRotator& R, float Dt, UGunshipHub& H);
+	void Crash(float Damage, const TCHAR* Into);
+	/** -AirTest: flies a fixed programme with the player's controls. */
+	FAirCommand TestFlight(float Dt);
+	float TestTime = 0, TestRest = 0;
+	/** The collective lever, 0 to 1. Stays where it is put. Half holds the height when level. */
+	float Lever = .5f;
+	float SkidTime = 0;
+	bool bWrecked = false, bLanded = false;
+	bool IsHandFlown() const { return !bBot && GetController(); }
 	void FlyRotor(const FAirCommand& I, float Dt, FRotator& R, const FVector& At);
 	double PitchRate = 0, RollRate = 0, YawRate = 0;
 	double RotorTrim = 0, Collective = 1, EnginePower = .5, Airspeed = 14500;

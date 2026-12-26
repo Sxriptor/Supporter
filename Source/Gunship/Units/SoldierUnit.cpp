@@ -622,6 +622,11 @@ void ASoldierUnit::Pose(float Dt)
 	LegLeft->SetRelativeRotation(FRotator(FMath::Lerp(Swing, 62.f, Crouch) * Up, 0.f, 0.f));
 	LegRight->SetRelativeRotation(FRotator(FMath::Lerp(-Swing, -58.f, Crouch) * Up, 0.f, 0.f));
 
+	// Noodles wobble. Around the hips, so that the legs stay on
+	const FRotator Wobble(0.0, 0.0, (FMath::Sin(Stride) * 7.f * Fast + FMath::Sin(Clock * 2.1f + Number) * 1.5f) * Up);
+	const FVector Hips(0.0, 0.0, UnitModels::HipHeight);
+	TorsoPart->SetRelativeLocationAndRotation(Hips - Wobble.RotateVector(Hips), Wobble);
+
 	float WantArms = -38.f + Swing * 0.15f;
 	if (Team == ETeam::Civilian)
 	{

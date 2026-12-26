@@ -1,5 +1,6 @@
 #include "Mission/MissionDirector.h"
 
+#include "Air/AirFlight.h"
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
 #include "Gunship.h"
@@ -454,11 +455,19 @@ bool AMissionDirector::CheckEnd()
 		return true;
 	}
 	// Nobody is left behind: the loss of one plane is the end
-	bool bShotDown = false;
-	ForPlanes([&bShotDown](APlaneBase& Plane) { bShotDown |= Plane.GetView().Hull <= 0.f; });
+	bool bShotDown = false, bCrashed = false;
+	ForPlanes([&](APlaneBase& Plane)
+	{
+		if (Plane.GetView().Hull <= 0.f)
+		{
+			bShotDown = true;
+			const AAirFlight* Air = Cast<AAirFlight>(&Plane);
+			bCrashed |= Air && Air->HasCrashed();
+		}
+	});
 	if (bShotDown)
 	{
-		Lose(TEXT("The plane was shot down"), TEXT("mission_lost"));
+		Lose(bCrashed ? TEXT("The aircraft crashed") : TEXT("The plane was shot down"), TEXT("mission_lost"));
 		return true;
 	}
 	if (Hub->Force && Hub->SquadAlive <= 0)

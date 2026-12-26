@@ -360,8 +360,8 @@ float AAirFlight::TakeDamage(float Amount,const FDamageEvent&,AController*,AActo
 FText AAirFlight::Status() const
 {
 	return FText::FromString(FString::Printf(TEXT("%s  |  %.0f m   %.0f km/h   HULL %.0f%%   GUN %d   RKT %d   FLR %d   %s   %s"),
-		bJet ? *LockText : TEXT("SCOUT"),Display.Altitude*.01,Motion.Size()*.036,Display.Hull*100,Display.Rounds,Rockets,Display.Flares,*Bearing,
-		Burn>0 ? TEXT("FLARES OUT") : Warn>0 ? TEXT("MISSILE  [F]") : bReturning ? TEXT("RETURN TURN") : bJet && Airspeed<9400 ? TEXT("LOW SPEED") : TEXT("")));
+		bJet ? *LockText : *FString::Printf(TEXT("COLLECTIVE %.0f%%  CLIMB %+.0f m/s"),Lever*100,Motion.Z*.01),Display.Altitude*.01,Motion.Size()*.036,Display.Hull*100,Display.Rounds,Rockets,Display.Flares,*Bearing,
+		Burn>0 ? TEXT("FLARES OUT") : Warn>0 ? TEXT("MISSILE  [F]") : bReturning ? (bJet ? TEXT("RETURN TURN") : TEXT("TURN BACK")) : bJet && Airspeed<9400 ? TEXT("LOW SPEED") : TEXT("")));
 }
 
 FAirCommand AAirFlight::Controls(APlayerController& P,float Dt)
@@ -374,6 +374,17 @@ FAirCommand AAirFlight::Controls(APlayerController& P,float Dt)
 	I.Lift = P.IsInputKeyDown(EKeys::SpaceBar) - P.IsInputKeyDown(EKeys::LeftControl);
 	I.Turn = X*.16f + Dt*65*(P.IsInputKeyDown(EKeys::E)-P.IsInputKeyDown(EKeys::Q));
 	I.Pitch = Y*.16f;
+	if (!bJet)
+	{
+		// Stick on the mouse, pedals on A and D, collective on Shift and Space
+		static const bool bTest = FParse::Param(FCommandLine::Get(),TEXT("AirTest")) || FParse::Param(FCommandLine::Get(),TEXT("AirTestLand"));
+		if (bTest) return TestFlight(Dt);
+		I.Bank = X*.16f + Dt*90*(P.IsInputKeyDown(EKeys::E)-P.IsInputKeyDown(EKeys::Q));
+		I.Pitch += Dt*60*(P.IsInputKeyDown(EKeys::S)-P.IsInputKeyDown(EKeys::W));
+		I.Turn = Dt*70*(P.IsInputKeyDown(EKeys::D)-P.IsInputKeyDown(EKeys::A));
+		I.Lift = P.IsInputKeyDown(EKeys::LeftShift)-P.IsInputKeyDown(EKeys::SpaceBar);
+		I.Forward = I.Side = 0;
+	}
 	I.bFire = P.IsInputKeyDown(EKeys::LeftMouseButton);
 	I.bRocket = P.IsInputKeyDown(EKeys::RightMouseButton);
 	I.bBoost = P.IsInputKeyDown(EKeys::LeftShift);
@@ -467,7 +478,7 @@ void AAirFlight::Tick(float Seconds)
 	StepFriendShells(Dt);
 	const bool bFight = H->Phase==EMissionPhase::Playing;
 	if (HasAuthority() && bFight && TakeHits(*H)) return;
-	if (Display.Hull<=0) return;
+	if (Display.Hull<=0 || bWrecked) return;
 	if (IsFlownHere())
 	{
 		if (!bFight && H->Phase!=EMissionPhase::Briefing) return;
@@ -561,7 +572,13 @@ void AAirFlight::Step(const FAirCommand& I,float Dt,UGunshipHub& H)
 	Display.bMissileComing = Warn>0;
 	FVector At = GetActorLocation();
 	FRotator R = GetActorRotation();
+	const FVector Old = At;
 	IntegrateFlight(I,Dt,R,At,H.Place.Get());
+	if (IsHandFlown() && Touch(Old,At,R,Dt,H))
+	{
+		SetActorLocationAndRotation(At,R);
+		return;
+	}
 	SetActorLocationAndRotation(At,R);
 	if (bJet && !bHostile && (bBot || !GetController()))
 	{

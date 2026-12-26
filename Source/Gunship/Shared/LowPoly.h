@@ -28,6 +28,13 @@ public:
 	/** Chunky ball. Jitter 0 to 0.4 makes a rock or a tree top. */
 	void AddBall(const FVector& Center, const FVector& Radii, const FLinearColor& Color, double Jitter = 0.0, int32 Seed = 0);
 
+	//~ Round and smooth, for the noodle people. Everything above stays flat
+	/** Corners with normals of their own. The order of the corners does not matter. */
+	void AddSmoothTri(const FVector& A, const FVector& B, const FVector& C, const FVector& NormalA, const FVector& NormalB, const FVector& NormalC, const FLinearColor& Color);
+	void AddEgg(const FVector& Center, const FVector& Radii, const FLinearColor& Color, const FRotator& Turn = FRotator::ZeroRotator, int32 Sides = 14);
+	/** A bent tube with round ends through these points. One radius for each of them. */
+	void AddNoodle(TConstArrayView<FVector> Way, TConstArrayView<double> Radii, const FLinearColor& Color, int32 Sides = 12);
+
 	int32 NumTriangles() const { return Colors.Num(); }
 	/** Three for each triangle. */
 	const TArray<FVector>& GetPoints() const { return Points; }
@@ -39,6 +46,8 @@ public:
 
 private:
 	TArray<FVector> Points;
+	/** One for each point. Zero: flat, from the triangle. */
+	TArray<FVector> Bends;
 	TArray<FLinearColor> Colors;
 };
 

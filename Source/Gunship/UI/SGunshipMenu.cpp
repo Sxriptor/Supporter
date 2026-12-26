@@ -55,9 +55,9 @@ namespace MenuLocal
 		{TEXT("F"), TEXT("MARK A TARGET FOR IT")},
 		{TEXT("ESC / P"), TEXT("PAUSE")}};
 	static const TCHAR* const HelicopterKeys[9][2] = {
-		{TEXT("W A S D"), TEXT("TILT: FLY AND BRAKE")},
-		{TEXT("SPACE / CTRL"), TEXT("UP, DOWN")},
-		{TEXT("Q / E, MOUSE"), TEXT("TURN, NOSE")},
+		{TEXT("SHIFT / SPACE"), TEXT("COLLECTIVE UP / DOWN")},
+		{TEXT("MOUSE, W S, Q E"), TEXT("PITCH AND ROLL")},
+		{TEXT("A / D"), TEXT("PEDALS: TURN")},
 		{TEXT("LEFT BUTTON"), TEXT("GUN")},
 		{TEXT("RIGHT BUTTON"), TEXT("ROCKETS")},
 		{TEXT("F"), TEXT("FLARES")},

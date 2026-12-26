@@ -16,7 +16,8 @@ namespace UnitModels
 
 	static FManPaint GetManPaint(ETeam Team, int32 Look)
 	{
-		const FLinearColor Skin(0.45f, 0.26f, 0.15f);
+		// Noodle people: blue ones are ours, red ones are not
+		FLinearColor Skin(0.12f, 0.36f, 0.78f);
 		if (Team == ETeam::Friendly)
 		{
 			// Blue-green, unlike anything in a desert town
@@ -26,6 +27,7 @@ namespace UnitModels
 		{
 			// Always dark with a red scarf
 			const FLinearColor Red(0.42f, 0.03f, 0.02f);
+			Skin = FLinearColor(0.58f, 0.13f, 0.07f);
 			switch (Look % 3)
 			{
 			case 0: return {FLinearColor(0.05f, 0.04f, 0.035f), FLinearColor(0.10f, 0.07f, 0.04f), Red, FLinearColor(0.10f, 0.06f, 0.03f), Skin};
@@ -35,6 +37,7 @@ namespace UnitModels
 		}
 		// Bright and without a vest
 		const FLinearColor White(0.75f, 0.72f, 0.65f);
+		Skin = FLinearColor(0.80f, 0.62f, 0.12f);
 		switch (Look % 3)
 		{
 		case 0: return {White, White, White, White, Skin};
@@ -43,43 +46,65 @@ namespace UnitModels
 		}
 	}
 
-	static void AddTorso(FLowPoly& M, const FManPaint& P, ETeam Team)
+	static void AddTorso(FLowPoly& M, const FManPaint& P, ETeam Team, int32 Look)
 	{
-		M.AddBox(FVector(0, 0, 108), FVector(28, 50, 58), P.Shirt);
-		M.AddBox(FVector(0, 0, 155), FVector(33, 33, 34), P.Skin);
-		M.AddBox(FVector(17, -7, 157), FVector(1.5, 4, 5), GunMetal);
-		M.AddBox(FVector(17, 7, 157), FVector(1.5, 4, 5), GunMetal);
+		// Each of the three leans another way
+		const double Lean = (Look % 3 - 1) * 5.0;
+		const FLinearColor EyeWhite(0.85f, 0.85f, 0.82f), Mouth(0.09f, 0.012f, 0.012f), Brow(0.03f, 0.018f, 0.012f);
+		M.AddNoodle({FVector(0, 0, 84), FVector(0, 0, 104), FVector(0, 0, 122)}, {16.0, 18.0, 18.0}, P.Shirt, 16);
+		M.AddNoodle({FVector(0, 0, 122), FVector(1, Lean, 141), FVector(0, Lean * 0.4, 160)}, {18.5, 18.0, 17.5}, P.Skin, 16);
+		const double Top = Lean * 0.4;
+		const bool bHostile = Team == ETeam::Hostile;
+		for (const double Side : {-1.0, 1.0})
+		{
+			// One eye is always bigger
+			const double Size = Side * (Look % 2 ? 1.0 : -1.0) > 0.0 ? 9.0 : 7.0;
+			const FVector Eye(15.0, Lean * 0.8 + Side * 8.0, 151.0);
+			M.AddEgg(Eye, FVector(Size), EyeWhite);
+			M.AddEgg(Eye + FVector(Size * 0.72, -Side * Size * 0.12, 0.0), FVector(Size * 0.45), GunMetal, FRotator::ZeroRotator, 10);
+			if (bHostile)
+			{
+				M.AddEgg(Eye + FVector(Size * 0.55, 0.0, Size * 0.85), FVector(3.5, 9.5, 2.4), Brow, FRotator(0.0, 0.0, Side * -26.0), 10);
+			}
+		}
+		M.AddEgg(FVector(18.0, Lean, 135.0), bHostile ? FVector(2.5, 6.5, 2.2) : FVector(2.5, 5.0, 6.5), Mouth, FRotator::ZeroRotator, 12);
 		if (Team == ETeam::Civilian)
 		{
-			M.AddBox(FVector(-2, 0, 173), FVector(35, 36, 8), P.Hat);
+			M.AddEgg(FVector(-1, Top, 172), FVector(19, 19, 9), P.Hat);
 			return;
 		}
-		M.AddBox(FVector(0, 0, 112), FVector(36, 54, 36), P.Vest);
+		M.AddEgg(FVector(0, 0, 88), FVector(20, 20, 5), P.Vest, FRotator::ZeroRotator, 16);
 		if (Team == ETeam::Friendly)
 		{
-			M.AddBox(FVector(-1, 0, 171), FVector(39, 39, 15), P.Hat);
-			M.AddBox(FVector(-24, 0, 114), FVector(16, 38, 42), P.Trousers);
+			// Too small for that head
+			const FRotator Tilt(0.0, 0.0, Look % 2 ? 9.0 : -9.0);
+			M.AddEgg(FVector(-1, Top, 168), FVector(20.5, 20.5, 16), P.Hat, Tilt, 16);
+			M.AddEgg(FVector(-1, Top, 167), FVector(26, 26, 2.6), P.Hat, Tilt, 16);
+			M.AddEgg(FVector(-21, 0, 108), FVector(11, 17, 19), P.Trousers);
 		}
 		else
 		{
-			M.AddBox(FVector(-1, 0, 170), FVector(37, 37, 12), P.Hat);
-			M.AddBox(FVector(0, 0, 141), FVector(37, 40, 9), P.Hat);
+			M.AddEgg(FVector(0, 0, 107), FVector(21, 21, 13), P.Vest, FRotator::ZeroRotator, 16);
+			M.AddEgg(FVector(0, 0, 125), FVector(22, 22, 6), P.Hat, FRotator::ZeroRotator, 16);
+			M.AddEgg(FVector(0, Top, 168), FVector(19.5, 19.5, 7), P.Hat, FRotator::ZeroRotator, 16);
+			M.AddEgg(FVector(-21, Top + 5, 166), FVector(5, 7, 4), P.Hat, FRotator(0, 0, 25), 10);
+			M.AddEgg(FVector(-22, Top - 3, 158), FVector(3, 4, 9), P.Hat, FRotator(0, 0, -14), 10);
 		}
 	}
 
 	static void AddLeg(FLowPoly& M, const FManPaint& P)
 	{
-		M.AddBox(FVector(0, 0, -34), FVector(24, 22, 68), P.Trousers);
-		M.AddBox(FVector(4, 0, -74), FVector(33, 23, 12), BootBlack);
+		M.AddNoodle({FVector(0, 0, 2), FVector(5, 0, -34), FVector(0, 0, -70)}, {8.5, 7.0, 7.0}, P.Trousers, 10);
+		M.AddEgg(FVector(7, 0, -73), FVector(18, 10.5, 7.5), BootBlack, FRotator::ZeroRotator, 12);
 	}
 
 	/** From the shoulders to a weapon held along +X. */
 	static void AddArmsForward(FLowPoly& M, const FManPaint& P)
 	{
-		M.AddBox(FVector(18, 27, -10), FVector(44, 14, 14), P.Shirt, FRotator(-22, -14, 0));
-		M.AddBox(FVector(26, -24, -10), FVector(58, 14, 14), P.Shirt, FRotator(-16, 32, 0));
-		M.AddBox(FVector(38, 20, -18), FVector(10, 13, 13), P.Skin);
-		M.AddBox(FVector(52, -4, -17), FVector(10, 13, 13), P.Skin);
+		M.AddNoodle({FVector(0, 16, -10), FVector(12, 33, -26), FVector(37, 19, -18)}, {6.0, 5.5, 5.0}, P.Shirt, 10);
+		M.AddNoodle({FVector(0, -16, -10), FVector(22, -31, -27), FVector(51, -3, -17)}, {6.0, 5.5, 5.0}, P.Shirt, 10);
+		M.AddEgg(FVector(39, 18, -18), FVector(7.5), P.Skin, FRotator::ZeroRotator, 10);
+		M.AddEgg(FVector(53, 4, -16), FVector(7.5), P.Skin, FRotator::ZeroRotator, 10);
 	}
 
 	static void AddRifle(FLowPoly& M)
@@ -89,10 +114,10 @@ namespace UnitModels
 		M.AddBox(FVector(42, 16, -24), FVector(8, 5, 20), GunMetal, FRotator(-15, 0, 0));
 	}
 
-	static void AddMan(FLowPoly& M, const FManPaint& P, ETeam Team)
+	static void AddMan(FLowPoly& M, const FManPaint& P, ETeam Team, int32 Look)
 	{
 		const FTransform Old = M.At;
-		AddTorso(M, P, Team);
+		AddTorso(M, P, Team, Look);
 		M.At = FTransform(FVector(0, 13, 80)) * Old;
 		AddLeg(M, P);
 		M.At = FTransform(FVector(0, -13, 80)) * Old;
@@ -117,7 +142,7 @@ namespace UnitModels
 		return LowPoly::GetMesh(MeshName(TEXT("Torso"), static_cast<int32>(Team), Look % 3), [&](FLowPoly& M)
 		{
 			M.At = BigMan(FVector::ZeroVector);
-			AddTorso(M, GetManPaint(Team, Look), Team);
+			AddTorso(M, GetManPaint(Team, Look), Team, Look % 3);
 		});
 	}
 
@@ -138,10 +163,10 @@ namespace UnitModels
 			M.At = BigMan(FVector::ZeroVector);
 			if (Team == ETeam::Civilian)
 			{
-				for (const double Side : {-32.0, 32.0})
+				for (const double Side : {-1.0, 1.0})
 				{
-					M.AddBox(FVector(0, Side, -20), FVector(16, 14, 48), P.Shirt);
-					M.AddBox(FVector(0, Side, -50), FVector(13, 12, 13), P.Skin);
+					M.AddNoodle({FVector(0, Side * 16, -8), FVector(4, Side * 27, -28), FVector(0, Side * 23, -52)}, {6.0, 5.5, 5.0}, P.Shirt, 10);
+					M.AddEgg(FVector(0, Side * 23, -56), FVector(7.5), P.Skin, FRotator::ZeroRotator, 10);
 				}
 				return;
 			}
@@ -266,7 +291,7 @@ namespace UnitModels
 			if (!bWreck)
 			{
 				M.At = BigMan(FVector(-62, 0, 0));
-				AddMan(M, GetManPaint(ETeam::Hostile, 0), ETeam::Hostile);
+				AddMan(M, GetManPaint(ETeam::Hostile, 0), ETeam::Hostile, 0);
 			}
 		});
 	}
@@ -293,7 +318,7 @@ namespace UnitModels
 				const double Side = Index % 2 ? 60.0 : -60.0;
 				// Feet under the bed: they look seated
 				M.At = BigMan(FVector(-280.0 + (Index / 2) * 130.0, Side, 28.0), FRotator(0.0, Side > 0.0 ? -90.0 : 90.0, 0.0));
-				AddMan(M, GetManPaint(ETeam::Hostile, Index), ETeam::Hostile);
+				AddMan(M, GetManPaint(ETeam::Hostile, Index), ETeam::Hostile, Index % 3);
 			}
 		});
 	}
