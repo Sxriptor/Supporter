@@ -886,4 +886,6 @@ void AGunshipPawn::AutoAim(float DeltaSeconds)
 	Track = FMath::VInterpTo(Track, Lead, DeltaSeconds, 5.f);
 
 	// AimHit is from the last frame, close enough
-	bAutoShoot = AutoTime > 0.6f && FVector::Dist(Track, Lead) < 250.0 && FVector::Dist(AimHit, Track
+	bAutoShoot = AutoTime > 0.6f && FVector::Dist(Track, Lead) < 250.0 && FVector::Dist(AimHit, Track) < 600.0
+		&& NearestFriend(AimHit) > Spec.BlastRadius * 1.3 + Spec.Spread + 300.0;
+}
