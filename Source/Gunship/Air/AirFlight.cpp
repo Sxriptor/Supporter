@@ -359,8 +359,9 @@ float AAirFlight::TakeDamage(float Amount,const FDamageEvent&,AController*,AActo
 
 FText AAirFlight::Status() const
 {
-	return FText::FromString(FString::Printf(TEXT("%s  |  %.0f m   %.0f km/h   HULL %.0f%%   GUN %d   RKT %d   FLR %d   %s   %s"),
+	return FText::FromString(FString::Printf(TEXT("%s  |  %.0f m   %.0f km/h   HULL %.0f%%   GUN %d   RKT %d   FLR %d   %s   %s   %s"),
 		bJet ? *LockText : *FString::Printf(TEXT("COLLECTIVE %.0f%%  CLIMB %+.0f m/s"),Lever*100,Motion.Z*.01),Display.Altitude*.01,Motion.Size()*.036,Display.Hull*100,Display.Rounds,Rockets,Display.Flares,*Bearing,
+		Display.Vision == EVision::Night ? TEXT("NVG") : Display.Vision == EVision::WhiteHot ? TEXT("WHOT") : Display.Vision == EVision::BlackHot ? TEXT("BHOT") : TEXT("TV"),
 		Burn>0 ? TEXT("FLARES OUT") : Warn>0 ? TEXT("MISSILE  [F]") : bReturning ? (bJet ? TEXT("RETURN TURN") : TEXT("TURN BACK")) : bJet && Airspeed<9400 ? TEXT("LOW SPEED") : TEXT("")));
 }
 
@@ -391,7 +392,6 @@ FAirCommand AAirFlight::Controls(APlayerController& P,float Dt)
 	I.bSeek = P.WasInputKeyJustPressed(EKeys::MiddleMouseButton);
 	I.bView = P.WasInputKeyJustPressed(EKeys::V);
 	I.bFlare = P.WasInputKeyJustPressed(EKeys::F);
-	I.bNight = P.WasInputKeyJustPressed(EKeys::N);
 	return I;
 }
 
@@ -474,6 +474,16 @@ void AAirFlight::Tick(float Seconds)
 	const float Dt = FMath::Clamp(Seconds,.0001f,.2f);
 	APlayerController* P = Cast<APlayerController>(GetController());
 	if (bLocalSeat != (P && P->IsLocalController())) RefreshPilot();
+	// Sensors belong to the local camera, including during autopilot and return.
+	if (bLocalSeat && P)
+	{
+		if (P->WasInputKeyJustPressed(EKeys::T))
+			SetVision(Display.Vision == EVision::WhiteHot ? EVision::BlackHot : EVision::WhiteHot);
+		else if (P->WasInputKeyJustPressed(EKeys::N))
+			SetVision(Display.Vision == EVision::Night ? EVision::Day : EVision::Night);
+		else if (P->WasInputKeyJustPressed(EKeys::B))
+			SetVision(EVision::Day);
+	}
 	StepRockets(Dt,*H);
 	StepFriendShells(Dt);
 	const bool bFight = H->Phase==EMissionPhase::Playing;
@@ -558,7 +568,6 @@ void AAirFlight::Look(float Dt)
 void AAirFlight::Step(const FAirCommand& I,float Dt,UGunshipHub& H)
 {
 	if (I.bView) { bOutside = !bOutside; Camera(); }
-	if (I.bNight) SetVision(Display.Vision==EVision::Day ? EVision::Night : EVision::Day);
 	Warn -= Dt;
 	Burn -= Dt;
 	if (I.bFlare && Display.Flares && Burn<=0)
@@ -645,7 +654,7 @@ void UAirSession::ClearSupport()
 void UAirSession::Wave(int32 Index)
 {
 	UGunshipHub* H = UGunshipHub::Get(this);
-	if (!H || !H->Force || (Index!=0 && Index!=1)) return;
+	if (!H || H->bZombies || !H->Force || (Index!=0 && Index!=1)) return;
 	TArray<AUnitBase*> Squad;
 	H->Force->GetUnits(ETeam::Friendly,Squad);
 	if (!Squad.Num()) return;
@@ -718,7 +727,6 @@ void AAirFlight::Raid(float Dt,UGunshipHub& H)
 		if (!Squad.Num()) return;
 		Mark = Squad[0]->GetActorLocation();
 		if (FVector::Dist(Here,Mark)>75000) return;
-		H.Radio(TEXT("squad_contact"));
 		H.OnGroundShot.Broadcast(Here,Mark+FVector(0,0,400),ETeam::Hostile);
 	}
 	Fuse = 4;

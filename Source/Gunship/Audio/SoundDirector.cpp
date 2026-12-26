@@ -71,7 +71,7 @@ namespace SoundDirectorPrivate
 		{
 			return 3;
 		}
-		if (SaysOneOf(Id, {TEXT("brief_"), TEXT("weapons_free"), TEXT("danger_close"), TEXT("missile_"), TEXT("plane_hit"), TEXT("helo_"),
+		if (SaysOneOf(Id, {TEXT("brief_"), TEXT("weapons_free"), TEXT("danger_close"), TEXT("missile_"), TEXT("plane_hit"), TEXT("helo_"), TEXT("air_"), TEXT("squad_air_"),
 			TEXT("squad_pinned"), TEXT("squad_armor"), TEXT("squad_checkpoint"), TEXT("squad_lz"), TEXT("squad_man_down"), TEXT("squad_aboard")}))
 		{
 			return 2;
@@ -140,6 +140,10 @@ void ASoundDirector::BeginPlay()
 	Hub->OnGroundShot.AddUObject(this, &ASoundDirector::HandleGroundShot);
 	Hub->OnCollapse.AddUObject(this, &ASoundDirector::HandleCollapse);
 	Hub->OnMissile.AddUObject(this, &ASoundDirector::HandleMissile);
+	Hub->OnSquadMissile.AddWeakLambda(this, [this](const FVector& From, APlaneBase*)
+	{
+		GameAudio::PlayToward(this, TEXT("missile_whoosh"), From, 0.35f, FMath::FRandRange(0.95f, 1.05f));
+	});
 	Hub->OnFlares.AddUObject(this, &ASoundDirector::HandleFlares);
 	Hub->OnUnitKilled.AddUObject(this, &ASoundDirector::HandleUnitKilled);
 	Hub->OnVision.AddUObject(this, &ASoundDirector::HandleVision);
@@ -608,6 +612,15 @@ void ASoundDirector::HandlePhase(EMissionPhase Phase)
 
 void ASoundDirector::HandleRadio(FName Id)
 {
+	if (Id == TEXT("brief_3"))
+	{
+		if (UGunshipHub* ModeHub = UGunshipHub::Get(this); ModeHub && ModeHub->bZombies)
+		{
+			ModeHub->OnCaption.Broadcast(FText::FromString(TEXT("COMMANDER")),
+				FText::FromString(TEXT("Infected are closing in. Keep them away from Badger until extraction.")), 5.f);
+			return;
+		}
+	}
 	if (!Takes.Contains(Id) || bInMenu)
 	{
 		return;

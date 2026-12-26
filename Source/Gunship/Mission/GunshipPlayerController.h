@@ -23,9 +23,16 @@ public:
 	virtual void SetupInputComponent() override;
 	/** Host: what this guest wants to fly, see UAirSession::GetWish. */
 	int32 GetAirWish() const { return AirWish; }
+	/** Guest: the host plays a town of his own, get it. Call it until UPlaceFinder::HasGiven. */
+	void FetchPlace(FName Id);
 
 private:
 	UFUNCTION(Server, Reliable) void ServerWish(uint8 Wish);
+	/** Send the next parts from this one on. */
+	UFUNCTION(Server, Reliable) void ServerPlace(int32 First);
+	UFUNCTION(Client, Reliable) void ClientPlace(FName Id, int32 Index, int32 Total, const TArray<uint8>& Bytes);
+	/** First part of the last request, to ask again only when those are here. */
+	int32 AskedPart = INDEX_NONE;
 	uint8 AirWish = 0;
 	/** What the host knows. */
 	int32 SentWish = 0;

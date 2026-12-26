@@ -10,7 +10,9 @@
 #include "Net/UnrealNetwork.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/WorldSetup.h"
+#include "Mission/GunshipPlayerController.h"
 #include "UnrealClient.h"
+#include "World/PlaceFinder.h"
 
 namespace NetLinkLocal
 {
@@ -38,14 +40,16 @@ void ANetLink::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(ANetLink, PlaceId, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(ANetLink, bNight, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(ANetLink, bZombies, COND_InitialOnly);
 	DOREPLIFETIME(ANetLink, Mission);
 	DOREPLIFETIME(ANetLink, Houses);
 }
 
-void ANetLink::Setup(FName InPlaceId, bool bInNight)
+void ANetLink::Setup(FName InPlaceId, bool bInNight, bool bInZombies)
 {
 	PlaceId = InPlaceId;
 	bNight = bInNight;
+	bZombies = bInZombies;
 }
 
 void ANetLink::BeginPlay()
@@ -63,7 +67,13 @@ void ANetLink::BeginPlay()
 	}
 	UE_LOG(LogGunship, Log, TEXT("Guest: the host plays %s, %s"), *PlaceId.ToString(), bNight ? TEXT("night") : TEXT("day"));
 	Hub->bNight = bNight;
-	WorldSetup::MakeWorld(*GetWorld(), PlaceId);
+	Hub->bZombies = bZombies;
+	const UPlaceFinder* Finder = UPlaceFinder::Get(this);
+	bWaitsForPlace = Finder && PlaceFiles::IsMine(PlaceId) && !Finder->HasGiven(PlaceId);
+	if (!bWaitsForPlace)
+	{
+		WorldSetup::MakeWorld(*GetWorld(), PlaceId);
+	}
 	FParse::Value(FCommandLine::Get(), TEXT("-Tour="), TourName);
 	FParse::Value(FCommandLine::Get(), TEXT("-TourEvery="), TourEvery);
 }
@@ -79,6 +89,7 @@ void ANetLink::EndPlay(const EEndPlayReason::Type Reason)
 		Hub->OnTank.RemoveAll(this);
 		Hub->OnRocket.RemoveAll(this);
 		Hub->OnMissile.RemoveAll(this);
+		Hub->OnSquadMissile.RemoveAll(this);
 		Hub->OnRadio.RemoveAll(this);
 		Hub->OnPickup.RemoveAll(this);
 	}
@@ -95,6 +106,20 @@ void ANetLink::Tick(float DeltaSeconds)
 	}
 	if (!HasAuthority())
 	{
+		if (bWaitsForPlace)
+		{
+			AGunshipPlayerController* Me = Cast<AGunshipPlayerController>(GetWorld()->GetFirstPlayerController());
+			const UPlaceFinder* Finder = UPlaceFinder::Get(this);
+			if (Finder && Finder->HasGiven(PlaceId))
+			{
+				bWaitsForPlace = false;
+				WorldSetup::MakeWorld(*GetWorld(), PlaceId);
+			}
+			else if (Me)
+			{
+				Me->FetchPlace(PlaceId);
+			}
+		}
 		if (GuestHub())
 		{
 			ShowHouses(*Hub);
@@ -124,6 +149,7 @@ void ANetLink::Listen(UGunshipHub& Hub)
 	Hub.OnTank.AddUObject(this, &ANetLink::HandleTank);
 	Hub.OnRocket.AddUObject(this, &ANetLink::HandleRocket);
 	Hub.OnMissile.AddUObject(this, &ANetLink::HandleMissile);
+	Hub.OnSquadMissile.AddUObject(this, &ANetLink::HandleSquadMissile);
 	Hub.OnRadio.AddUObject(this, &ANetLink::HandleRadio);
 	Hub.OnPickup.AddUObject(this, &ANetLink::HandlePickup);
 }
@@ -230,6 +256,14 @@ void ANetLink::HandleMissile(const FVector& From)
 		Prey = Hub->Plane;
 	}
 	SendMissile(From, Prey, Prey ? Prey->GetActorLocation() : From + FVector(0.0, 0.0, 100000.0));
+}
+
+void ANetLink::HandleSquadMissile(const FVector& From, APlaneBase* Prey)
+{
+	if (Prey)
+	{
+		SendSquadMissile(From, Prey, Prey->GetActorLocation());
+	}
 }
 
 void ANetLink::HandleRadio(FName Line)
@@ -393,6 +427,16 @@ void ANetLink::SendMissile_Implementation(FVector_NetQuantize From, APlaneBase* 
 		Hub->MissilePrey = Prey ? static_cast<AActor*>(Prey) : this;
 		Hub->Force->ShowMissile(From, Prey, PreyAt);
 		Hub->OnMissile.Broadcast(From);
+	}
+}
+
+void ANetLink::SendSquadMissile_Implementation(FVector_NetQuantize From, APlaneBase* Prey, FVector_NetQuantize PreyAt)
+{
+	UGunshipHub* Hub = GuestHub();
+	if (Hub && Hub->Force)
+	{
+		Hub->Force->ShowMissile(From, Prey, PreyAt);
+		Hub->OnSquadMissile.Broadcast(From, Prey);
 	}
 }
 

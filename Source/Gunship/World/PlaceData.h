@@ -103,9 +103,17 @@ struct FPlaceCar
 	int32 Instance = INDEX_NONE;
 };
 
+/** A point on a street with a name. */
+struct FPlaceStreet
+{
+	FString Name;
+	FVector2D At = FVector2D::ZeroVector;
+};
+
 struct FPlaceData
 {
 	FString Name;
+	TArray<FPlaceStreet> Streets;
 	EPlaceBiome Biome = EPlaceBiome::Temperate;
 	bool bNight = true;
 	/** Half of the town. */

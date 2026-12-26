@@ -5,6 +5,9 @@
 #include "Dom/JsonValue.h"
 #include "GameFramework/PlayerController.h"
 #include "Gunship.h"
+#include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "Rendering/DrawElements.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformApplicationMisc.h"
@@ -19,6 +22,7 @@
 #include "Shared/GunshipSettings.h"
 #include "UI/SensorPaint.h"
 #include "UI/SettingsStore.h"
+#include "World/PlaceFinder.h"
 
 namespace MenuLocal
 {
@@ -49,7 +53,7 @@ namespace MenuLocal
 		{TEXT("SHIFT / CTRL"), TEXT("RUN, CROUCH")},
 		{TEXT("LEFT BUTTON"), TEXT("FIRE")},
 		{TEXT("RIGHT BUTTON"), TEXT("AIM")},
-		{TEXT("R"), TEXT("RELOAD")},
+		{TEXT("R / Q"), TEXT("RELOAD / SWAP WEAPON")},
 		{TEXT("N"), TEXT("NIGHT VISION")},
 		{TEXT("1 2 3 / WHEEL"), TEXT("CHOOSE THE GUNSHIP'S GUN")},
 		{TEXT("F"), TEXT("MARK A TARGET FOR IT")},
@@ -62,7 +66,7 @@ namespace MenuLocal
 		{TEXT("RIGHT BUTTON"), TEXT("ROCKETS")},
 		{TEXT("F"), TEXT("FLARES")},
 		{TEXT("V"), TEXT("VIEW FROM OUTSIDE")},
-		{TEXT("N"), TEXT("NIGHT VISION")},
+		{TEXT("N / T / B"), TEXT("NIGHT / THERMAL / DAY")},
 		{TEXT("ESC / P"), TEXT("PAUSE")}};
 	static const TCHAR* const JetKeys[9][2] = {
 		{TEXT("W / S, SHIFT"), TEXT("THROTTLE, BOOST")},
@@ -72,7 +76,7 @@ namespace MenuLocal
 		{TEXT("RIGHT BUTTON"), TEXT("ROCKETS")},
 		{TEXT("MIDDLE BUTTON"), TEXT("MISSILE, WITH A LOCK")},
 		{TEXT("F"), TEXT("FLARES")},
-		{TEXT("V / N"), TEXT("OUTSIDE, NIGHT VISION")},
+		{TEXT("V / N / T / B"), TEXT("VIEW / NIGHT / HEAT / DAY")},
 		{TEXT("ESC / P"), TEXT("PAUSE")}};
 }
 
@@ -85,8 +89,28 @@ void SGunshipMenu::Construct(const FArguments& InArgs)
 	OnChoice = InArgs._OnChoice;
 	Root = InArgs._Page;
 	ForceVolatile(true);
+	if (Root == EMenuPage::Main || Root == EMenuPage::End)
+	{
+		const FString Path = FPlatformProperties::RequiresCookedData()
+			? FPaths::ProjectContentDir() / TEXT("UI/FlightLine.png")
+			: FPaths::ProjectDir() / TEXT("Source/Gunship/UI/FlightLine.png");
+		FlightLine.Reset(FImageUtils::ImportFileAsTexture2D(Path));
+		if (FlightLine.IsValid())
+		{
+			BaseBrush.SetResourceObject(FlightLine.Get());
+			BaseBrush.DrawAs = ESlateBrushDrawType::Image;
+		}
+	}
 	FindPlaces();
 	OpenPage(Root);
+	if (UPlaceFinder* Finder = UPlaceFinder::Get(Player.Get()))
+	{
+		Finder->OnFound.AddSP(this, &SGunshipMenu::HandleFound);
+		if (Root == EMenuPage::Main && !bGuest && (Finder->IsBusy() || FParse::Param(FCommandLine::Get(), TEXT("ShowAddress"))))
+		{
+			OpenPage(EMenuPage::Address);
+		}
+	}
 	if (Root == EMenuPage::Main && Online && !bGuest && (!Online->Problem.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("ShowOnline"))))
 	{
 		// Straight to where it says what went wrong
@@ -96,6 +120,19 @@ void SGunshipMenu::Construct(const FArguments& InArgs)
 
 void SGunshipMenu::FindPlaces()
 {
+	Places.Reset();
+	// The player's own first
+	for (const FName Id : PlaceFiles::GetMine())
+	{
+		FPlace Place;
+		Place.Id = Id;
+		Place.bReal = true;
+		if (PlaceFiles::GetTitle(Id, Place.Name, Place.Biome))
+		{
+			Places.Add(MoveTemp(Place));
+		}
+	}
+	const int32 Mine = Places.Num();
 	const FString Folder = FPaths::ProjectContentDir() / TEXT("Places");
 	FString Text;
 	TArray<TSharedPtr<FJsonValue>> Entries;
@@ -136,7 +173,7 @@ void SGunshipMenu::FindPlaces()
 		Object->TryGetStringField(TEXT("biome"), Place.Biome);
 		Object->TryGetBoolField(TEXT("real"), Place.bReal);
 	}
-	if (Places.IsEmpty())
+	if (Places.Num() == Mine)
 	{
 		TArray<FString> Files;
 		IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.json")), true, false);
@@ -157,7 +194,7 @@ void SGunshipMenu::FindPlaces()
 	UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
 	if (Settings && !Places.IsEmpty() && !CurrentPlace())
 	{
-		Settings->PlaceId = Places[0].Id;
+		Settings->PlaceId = Places[Mine < Places.Num() ? Mine : 0].Id;
 	}
 }
 
@@ -269,9 +306,13 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 					Settings->PlaceId = Places[(Index + Way + Places.Num()) % Places.Num()].Id;
 				}
 			});
+		Button(TEXT("PLAY AT YOUR ADDRESS"), [this] { OpenPage(EMenuPage::Address); });
+		Choice(TEXT("ENEMIES"),
+			[Settings]() -> FString { return Settings.IsValid() && Settings->bZombies ? TEXT("ZOMBIES") : TEXT("MILITARY"); },
+			[Settings](int32) { if (Settings.IsValid()) Settings->bZombies = !Settings->bZombies; });
 		Choice(TEXT("TIME"),
-			[Settings]() -> FString { return Settings.IsValid() && !Settings->bNight ? TEXT("DAY") : TEXT("NIGHT"); },
-			[Settings](int32) { if (Settings.IsValid()) { Settings->bNight = !Settings->bNight; } });
+			[Settings]() -> FString { return Settings.IsValid() && Settings->bZombies ? TEXT("NIGHT ONLY") : Settings.IsValid() && !Settings->bNight ? TEXT("DAY") : TEXT("NIGHT"); },
+			[Settings](int32) { if (Settings.IsValid() && !Settings->bZombies) { Settings->bNight = !Settings->bNight; } });
 		Choice(TEXT("DIFFICULTY"),
 			[Settings]() -> FString { return MenuLocal::Levels[Settings.IsValid() ? FMath::Clamp(Settings->Difficulty, 0, 2) : 1]; },
 			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->Difficulty = (FMath::Clamp(Settings->Difficulty, 0, 2) + Way + 3) % 3; } });
@@ -315,6 +356,43 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 		Button(TEXT("BACK"), [this] { GoBack(); });
 		break;
 
+	case EMenuPage::Address:
+		{
+			FRow& Row = Rows.AddDefaulted_GetRef();
+			Row.Label = TEXT("ADDRESS");
+			Row.Value = [Settings]() -> FString { return Settings.IsValid() ? Settings->HomeAddress : FString(); };
+			Row.Press = [this] { FindAddress(); };
+			Row.Type = [Settings](TCHAR Letter)
+			{
+				if (!Settings.IsValid())
+				{
+					return;
+				}
+				FString& Address = Settings->HomeAddress;
+				if (Letter == 8)
+				{
+					Address.LeftChopInline(1);
+				}
+				else if (Letter >= 32 && Letter != 127 && Address.Len() < 120)
+				{
+					Address.AppendChar(Letter);
+				}
+			};
+		}
+		Button(TEXT("BUILD MY TOWN"), [this] { FindAddress(); });
+		if (!PlaceFiles::GetMine().IsEmpty())
+		{
+			Button(TEXT("DELETE MY TOWNS FROM THIS PC"), [this]
+			{
+				PlaceFiles::DeleteMine();
+				FindPlaces();
+				Save();
+				OpenPage(EMenuPage::Address);
+			});
+		}
+		Button(TEXT("BACK"), [this] { GoBack(); });
+		break;
+
 	case EMenuPage::Joining:
 		Button(TEXT("CANCEL"), [this] { GoBack(); });
 		break;
@@ -352,12 +430,29 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 			Button(TEXT("LEAVE THE GAME"), [this] { Choose(EMenuChoice::Leave); });
 			break;
 		}
-		Button(TEXT("AGAIN"), [this] { Choose(EMenuChoice::Play); }, true);
+		if (Settings.IsValid() && Places.Num() > 1)
+		{
+			const FPlace* Current = CurrentPlace();
+			NextPlace = Current ? (Current - Places.GetData() + 1) % Places.Num() : 0;
+			Button(TEXT("NEXT MISSION"), [this, Settings]
+			{
+				if (Settings.IsValid() && Places.IsValidIndex(NextPlace))
+				{
+					Settings->PlaceId = Places[NextPlace].Id;
+					Choose(EMenuChoice::Play);
+				}
+			}, true);
+		}
+		Button(TEXT("REPLAY"), [this] { Choose(EMenuChoice::Play); });
 		Button(TEXT("MAIN MENU"), [this] { Choose(EMenuChoice::MainMenu); });
 		break;
 	}
 
 	// Coming back: stand on the row that led there
+	if (Old == EMenuPage::Address && New == EMenuPage::Main)
+	{
+		Picked = FMath::Max(Rows.IndexOfByPredicate([](const FRow& Row) { return Row.Label == TEXT("PLAY AT YOUR ADDRESS"); }), 0);
+	}
 	if (Old == EMenuPage::Settings || Old == EMenuPage::Controls || (Old == EMenuPage::Online && New == EMenuPage::Main))
 	{
 		const FString From = Old == EMenuPage::Settings ? TEXT("SETTINGS") : Old == EMenuPage::Controls ? TEXT("CONTROLS") : bHosting ? TEXT("ONLINE: OPEN") : TEXT("PLAY ONLINE");
@@ -376,8 +471,43 @@ void SGunshipMenu::Join()
 	}
 }
 
+void SGunshipMenu::FindAddress()
+{
+	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
+	UPlaceFinder* Finder = UPlaceFinder::Get(Player.Get());
+	if (Settings && Finder)
+	{
+		Finder->Find(Settings->HomeAddress);
+	}
+}
+
+void SGunshipMenu::HandleFound(FName Id)
+{
+	UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
+	if (!Settings || bChosen)
+	{
+		return;
+	}
+	Settings->PlaceId = Id;
+	FindPlaces();
+	Save();
+	if (Page == EMenuPage::Address)
+	{
+		// PLAY is the first row there
+		OpenPage(EMenuPage::Main);
+		Picked = 0;
+	}
+}
+
 void SGunshipMenu::GoBack()
 {
+	if (Page == EMenuPage::Address)
+	{
+		if (UPlaceFinder* Finder = UPlaceFinder::Get(Player.Get()))
+		{
+			Finder->Cancel();
+		}
+	}
 	UOnlineGame* Online = UOnlineGame::Get(Player.Get());
 	if (Page == EMenuPage::Joining)
 	{
@@ -490,7 +620,7 @@ FReply SGunshipMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InK
 		{
 			FString Pasted;
 			FPlatformApplicationMisc::ClipboardPaste(Pasted);
-			for (const TCHAR Letter : Pasted.Left(64))
+			for (const TCHAR Letter : Pasted.Left(120))
 			{
 				Rows[Picked].Type(Letter);
 			}
@@ -625,12 +755,12 @@ FReply SGunshipMenu::OnMouseButtonUp(const FGeometry& MyGeometry, const FPointer
 
 float SGunshipMenu::RowHeight(int32 Row) const
 {
-	return Rows.IsValidIndex(Row) && Rows[Row].bBig ? 72.f : 50.f;
+	return Rows.IsValidIndex(Row) && Rows[Row].bBig ? 72.f : (Page == EMenuPage::Main ? 44.f : 50.f);
 }
 
 float SGunshipMenu::RowTop(int32 Row) const
 {
-	float Top = 390.f;
+	float Top = Page == EMenuPage::Main ? 350.f : 390.f;
 	if (Page == EMenuPage::Controls)
 	{
 		Top = 760.f;
@@ -639,7 +769,7 @@ float SGunshipMenu::RowTop(int32 Row) const
 	{
 		Top = 720.f;
 	}
-	else if (Page == EMenuPage::Online)
+	else if (Page == EMenuPage::Online || Page == EMenuPage::Address)
 	{
 		Top = 660.f;
 	}
@@ -671,8 +801,17 @@ int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	const FVector2f Size = Pen.Size;
 	const float In = FMath::Clamp(static_cast<float>(FPlatformTime::Seconds() - Opened) * 6.f, 0.f, 1.f);
 
-	// The town stays visible on the right
-	Pen.Box(0.f, 0.f, Size.X, Size.Y, FLinearColor(0.f, 0.f, 0.f, Root == EMenuPage::Main ? 0.22f : 0.5f));
+	if (FlightLine.IsValid())
+	{
+		const FVector2f View = AllottedGeometry.GetLocalSize();
+		const FVector2f Image(FlightLine->GetSizeX(), FlightLine->GetSizeY());
+		const FVector2f Extent = Image * FMath::Max(View.X / Image.X, View.Y / Image.Y);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId,
+			AllottedGeometry.ToPaintGeometry(Extent, FSlateLayoutTransform((View - Extent) * 0.5f)),
+			&BaseBrush);
+		Pen.Up();
+	}
+	Pen.Box(0.f, 0.f, Size.X, Size.Y, FLinearColor(0.f, 0.f, 0.f, FlightLine.IsValid() ? 0.12f : 0.5f));
 	Pen.Up();
 	Pen.Fade(0.f, 0.f, FMath::Min(1150.f, Size.X), Size.Y, FLinearColor(0.f, 0.f, 0.f, 0.9f), FLinearColor(0.f, 0.f, 0.f, 0.f), true);
 	Pen.Up();
@@ -680,7 +819,7 @@ int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 
 	// Name of the page
 	FString Title = TEXT("GUNSHIP");
-	FString Under = TEXT("COVER THE SQUAD FROM ABOVE");
+	FString Under = TEXT("HOME BASE   /   FLIGHT OPERATIONS");
 	if (Page == EMenuPage::Settings)
 	{
 		Title = TEXT("SETTINGS");
@@ -701,6 +840,11 @@ int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	{
 		Title = TEXT("ONLINE");
 		Under = TEXT("COVER THE SQUAD TOGETHER, UP TO FOUR PLAYERS");
+	}
+	else if (Page == EMenuPage::Address)
+	{
+		Title = TEXT("YOUR ADDRESS");
+		Under = TEXT("A MISSION IN YOUR OWN STREET");
 	}
 	else if (Page == EMenuPage::Joining)
 	{
@@ -740,10 +884,21 @@ int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	else if (Page == EMenuPage::End)
 	{
 		DrawResult(Pen);
+		if (Places.IsValidIndex(NextPlace))
+		{
+			const FPlace& Next = Places[NextPlace];
+			Pen.Text(Size.X - 90.f, Size.Y - 220.f, TEXT("NEXT MISSION   /   ") + PlaceFiles::GetOperation(Next.Id),
+				FSensorPaint::Mono(13.f, 100), 1.f, Bright);
+			Pen.Text(Size.X - 90.f, Size.Y - 184.f, Next.Name.ToUpper(), FSensorPaint::Heavy(28.f, 60), 1.f, Bright);
+		}
 	}
 	else if (Page == EMenuPage::Online)
 	{
 		DrawOnline(Pen);
+	}
+	else if (Page == EMenuPage::Address)
+	{
+		DrawAddress(Pen);
 	}
 	else if (Page == EMenuPage::Main && !bGuest)
 	{
@@ -882,6 +1037,36 @@ void SGunshipMenu::DrawOnline(FSensorPaint& Pen) const
 	}
 }
 
+void SGunshipMenu::DrawAddress(FSensorPaint& Pen) const
+{
+	using namespace MenuLocal;
+	const TCHAR* const Lines[] = {
+		TEXT("STREET, TOWN, COUNTRY. ANY ADDRESS ON EARTH."),
+		TEXT("HOUSES STAND WHERE THE REAL ONES ARE. THEY DO NOT LOOK"),
+		TEXT("LIKE THEM. WHERE THE MAP HAS NO HOUSES THEY ARE MADE UP."),
+		TEXT("THE ADDRESS GOES TO OPENSTREETMAP TO FIND IT, AND IS NOT"),
+		TEXT("SAVED. FRIENDS WHO JOIN YOU THERE SEE THE STREETS.")};
+	float Y = 370.f;
+	for (const TCHAR* Line : Lines)
+	{
+		Pen.Text(RowsX, Y, Line, FSensorPaint::Mono(12.f, 40), 0.f, Soft);
+		Y += 34.f;
+	}
+	const UPlaceFinder* Finder = UPlaceFinder::Get(Player.Get());
+	if (Finder && !Finder->GetStatus().IsEmpty())
+	{
+		Pen.Text(RowsX, 566.f, Finder->GetStatus(), FSensorPaint::Bold(15.f, 60), 0.f, Bright);
+		if (Finder->IsBusy())
+		{
+			const int32 Lit = FMath::FloorToInt32(FPlatformTime::Seconds() * 10.0) % 20;
+			for (int32 Index = 0; Index < 20; ++Index)
+			{
+				Pen.Box(RowsX + Index * 16.f, 612.f, 11.f, 11.f, Index < Finder->GetPart() * 20.f || Index == Lit ? Bright : Faint);
+			}
+		}
+	}
+}
+
 void SGunshipMenu::DrawPlaceCard(FSensorPaint& Pen) const
 {
 	using namespace MenuLocal;
@@ -908,6 +1093,7 @@ void SGunshipMenu::DrawPlaceCard(FSensorPaint& Pen) const
 	}
 	if (Settings)
 	{
+		Pen.Text(Right, Y - 30.f, PlaceFiles::GetOperation(Settings->PlaceId), FSensorPaint::Mono(15.f, 160), 1.f, Bright);
 		Pen.Text(Right, Y + 114.f, LevelNotes[FMath::Clamp(Settings->Difficulty, 0, 2)], FSensorPaint::Mono(10.f, 80), 1.f, Soft);
 	}
 	Pen.bShadow = false;

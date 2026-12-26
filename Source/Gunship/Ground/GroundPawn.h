@@ -127,6 +127,7 @@ private:
 	/** Moves with recoil, breath and aim. */
 	UPROPERTY() TObjectPtr<USceneComponent> Hands;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> RiflePart;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> SlidePart;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> MagazinePart;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> LeftPart;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> RightPart;
@@ -150,6 +151,10 @@ private:
 	bool bWishSprint = false;
 	/** So that a short click is never lost. */
 	bool bPressed = false;
+	bool bPistol = false;
+	int32 SpareRounds = 15;
+	void SwapWeapon();
+	void FitWeapon();
 
 	//~ Rifle
 	int32 Rounds = 30;

@@ -32,7 +32,7 @@ namespace PlaceDataLocal
 		const FJsonArray* Z = nullptr;
 		double Half = 0.0, Step = 0.0;
 		if (!From.TryGetNumberField(TEXT("half"), Half) || !From.TryGetNumberField(TEXT("step"), Step) || !From.TryGetNumberField(TEXT("n"), Out.Num) || !From.TryGetArrayField(TEXT("z"), Z)
-			|| Out.Num < 2 || Step <= 0.0 || Z->Num() != Out.Num * Out.Num)
+			|| Out.Num < 2 || Out.Num > 4000 || Half <= 0.0 || Step <= 0.0 || Z->Num() != Out.Num * Out.Num)
 		{
 			return false;
 		}
@@ -237,6 +237,18 @@ bool FPlaceData::Load(const FString& File)
 				Road.Class = FMath::Clamp(static_cast<int32>(Number(*Values, 0)), 0, 2);
 				Road.Width = Number(*Values, 1) * 10.0;
 				ReadPoints(*Values, 2, Road.Points);
+			}
+		}
+	}
+	if (Root->TryGetArrayField(TEXT("streets"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *List)
+		{
+			const FJsonArray* Values = nullptr;
+			FString Street;
+			if (Value.IsValid() && Value->TryGetArray(Values) && Values->Num() == 3 && (*Values)[0].IsValid() && (*Values)[0]->TryGetString(Street))
+			{
+				Streets.Add({Street.Left(44), FVector2D(Number(*Values, 1), Number(*Values, 2)) * 10.0});
 			}
 		}
 	}

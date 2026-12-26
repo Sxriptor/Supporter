@@ -16,12 +16,15 @@ public:
 	/** File name in Content/Places without .json. */
 	FName PlaceId = TEXT("ouarzazate");
 	bool bNight = true;
+	bool bZombies = false;
 	/** With the squad on the ground instead of at the guns. */
 	bool bSquad = false;
 	/** 0 easy, 1 normal, 2 hard */
 	int32 Difficulty = 1;
 	/** Whose game was joined last. */
 	FString LastAddress;
+	/** What the player typed to make a town of. Only as long as the game runs, never saved. */
+	FString HomeAddress;
 	float MouseSpeed = 1.f;
 	float Volume = 1.f;
 	/** Set by the menu just before the level is opened again. */

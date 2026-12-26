@@ -4,6 +4,7 @@
 #include "Shared/GunshipBases.h"
 #include "UnitForce.generated.h"
 
+class AAirFlight;
 class AGroundUnit;
 class APickupUnit;
 class UGunshipHub;
@@ -67,6 +68,13 @@ public:
 	bool IsNearSquad(const FVector& Where, float Distance) const;
 	void FireRocket(AGroundUnit& Shooter, const FVector& From, const FVector& To, float FlySpeed);
 	void FireMissile(const FVector& From);
+	/** The nearest enemy jet or helicopter in the air, or null. */
+	AAirFlight* FindAircraft(const FVector& From, float Range) const;
+	bool CanSeeAircraft(const FVector& From, const AAirFlight& Aircraft) const;
+	/** From the squad, at the aircraft: the gunship cannot shoot upwards. */
+	void FireAirMissile(const FVector& From);
+	/** One rifle bullet at it. */
+	void FireAirBullet(AGroundUnit& Shooter, const FVector& Muzzle, AAirFlight& Victim);
 	/** Goes off later, in Tick. Things that blow up because something blew up must use it. */
 	void QueueBlast(const FBlast& Blast, float Delay);
 	void PuffSmoke(const FVector& Where, const FVector& Drift, float Size, float Seconds) { AddBit(Smoke, Where, Drift, Size, Seconds); }
@@ -84,6 +92,9 @@ private:
 	{
 		bool bMissile = false;
 		bool bAstray = false;
+		/** From the squad. */
+		bool bOurs = false;
+		bool bMisses = false;
 		/** In FlyerMeshes, or -1 if all were taken. */
 		int32 Mesh = INDEX_NONE;
 		FVector At = FVector::ZeroVector;
@@ -137,6 +148,10 @@ private:
 	void StepBits(FBitPool& Pool, UInstancedStaticMeshComponent* Mesh, float Dt);
 	void AddBit(FBitPool& Pool, const FVector& Where, const FVector& Drift, float Size, float Seconds);
 	int32 TakeFlyerMesh(bool bMissile);
+	/** Picks the man of the squad who takes the launcher. */
+	void StepAirDefence(float Dt);
+	float AirDefenceIn = 6.f;
+	float AirWordIn = 0.f;
 	void FreeFlyerMesh(int32 Index);
 	void MeasureSquad();
 	void TidyBodies();

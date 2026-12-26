@@ -36,12 +36,60 @@ namespace GroundModels
 			// Rail and the red dot: a frame one looks through
 			M.AddBox(FVector(18, 0, 5), FVector(50, 2, 1), RifleBlack);
 			M.AddBox(FVector(5, 0, 6.2), FVector(5, 2.6, 1.6), RifleGrey);
-			M.AddBox(FVector(5, -2.6, 9.8), FVector(2.4, 0.4, 5.2), RifleBlack);
-			M.AddBox(FVector(5, 2.6, 9.8), FVector(2.4, 0.4, 5.2), RifleBlack);
-			M.AddBox(FVector(5, 0, 12.5), FVector(2.4, 5.6, 0.4), RifleBlack);
+			// Chamfered reflex hood with an open optical axis at Z=10.
+			for (double Side : {-1.,1.})
+			{
+				M.AddBox(FVector(5,Side*3.5,9.4), FVector(3.6,0.38,5.8), RifleBlack);
+				M.AddBox(FVector(5,Side*3.03,12.65), FVector(3.6,0.4,1.6), RifleBlack, FRotator(0,0,Side*-45));
+				M.AddBox(FVector(5,Side*3.2,7), FVector(6,1.2,1.8), RifleGrey);
+				M.AddBar(FVector(4,Side*3.7,7), FVector(4,Side*4.2,7), .62,.62,RifleBlack);
+			}
+			M.AddBox(FVector(5,0,13.17), FVector(3.6,5.2,.4), RifleBlack);
+			for (int32 Slot=0; Slot<15; ++Slot)
+				M.AddBox(FVector(10+Slot*2,0,5.7), FVector(1.1,2.8,.5), RifleGrey);
 			// Bolt handle and a lamp on the side
 			M.AddBox(FVector(10, 2.8, 2.6), FVector(3, 1.6, 1.2), RifleGrey);
 			M.AddBar(FVector(36, 3.6, 2.4), FVector(44, 3.6, 2.4), 1.2, 1.5, RifleBlack);
+		});
+	}
+
+	UStaticMesh* Pistol()
+	{
+		return LowPoly::GetMesh(TEXT("Ground_Pistol"), [](FLowPoly& M)
+		{
+			M.AddBox(FVector(-3,0,-5), FVector(5,3.3,11), RifleBlack, FRotator(-12,0,0));
+			M.AddBox(FVector(4,0,0), FVector(18,3.4,3), RifleBlack);
+			M.AddBar(FVector(1,0,2.7), FVector(14,0,2.7), .9,.9,RifleBlack,14);
+			M.AddBox(FVector(3,0,-4), FVector(7,1.6,.6), RifleBlack);
+			M.AddBox(FVector(6,0,-2), FVector(.6,1.6,4), RifleBlack);
+			M.AddBar(FVector(2,0,-1), FVector(1,0,-3), .4,.35,RifleGrey);
+		});
+	}
+
+	UStaticMesh* PistolSlide()
+	{
+		return LowPoly::GetMesh(TEXT("Ground_PistolSlide"), [](FLowPoly& M)
+		{
+			M.AddBox(FVector(4,0,2.6), FVector(19,3.5,3.3), RifleGrey);
+			M.AddBox(FVector(4,0.5,4.24), FVector(4,2,.15), RifleBlack);
+			M.AddBox(FVector(-5.5,0,2.7), FVector(.15,2.7,2.5), RifleBlack);
+			for (double Side : {-1.,1.})
+			{
+				for (int32 I=0; I<6; ++I)
+					M.AddBox(FVector(-4.8+I*.6,Side*1.76,2.6), FVector(.26,.2,2.8), RifleBlack, FRotator(-12,0,0));
+				M.AddBox(FVector(-4,Side*1.3,4.9), FVector(1.8,.9,1.5), RifleBlack);
+				M.AddBox(FVector(-5,Side*1.3,5.1), FVector(.2,.35,.35), FLinearColor::White);
+			}
+			M.AddBox(FVector(12,0,4.8), FVector(1,.42,1.2), RifleBlack);
+		});
+	}
+
+	UStaticMesh* PistolMagazine()
+	{
+		return LowPoly::GetMesh(TEXT("Ground_PistolMag"), [](FLowPoly& M)
+		{
+			M.AddBox(FVector(-3,0,-6), FVector(4,2.6,10), RifleGrey, FRotator(-12,0,0));
+			M.AddBox(FVector(-4,0,-11), FVector(5,3.6,1), RifleGrey);
 		});
 	}
 
@@ -74,6 +122,9 @@ namespace GroundModels
 		return LowPoly::GetMesh(TEXT("Ground_RightArm"), [](FLowPoly& M)
 		{
 			M.AddEgg(FVector(-4.8, 0.6, -6.8), FVector(4.2, 3.9, 4.8), Skin, FRotator(-18, 0, 0));
+			for (int32 Finger=0; Finger<3; ++Finger)
+				M.AddEgg(FVector(-1.2,1.3,-5.5-Finger*1.7), FVector(2.2,1.9,1.05), Skin, FRotator(-8,0,0), 10);
+			M.AddBox(FVector(-9,2,-11), FVector(4,8.2,2.4), RifleBlack, FRotator(-40,0,0));
 			M.AddEgg(FVector(1.2, 1.9, -4), FVector(3.6, 1.4, 1.4), Skin, FRotator::ZeroRotator, 10);
 			M.AddNoodle({FVector(-6, 1, -8.5), FVector(-14, 6, -16), FVector(-26, 9, -23), FVector(-42, 16, -31)}, {2.9, 3.1, 3.5, 4.4}, Sleeve, 14);
 			M.AddEgg(FVector(-8.6, 2, -10.4), FVector(3.9), Cuff);

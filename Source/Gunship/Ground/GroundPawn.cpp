@@ -1,6 +1,7 @@
 #include "Ground/GroundPawn.h"
 
 #include "Camera/CameraComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "CollisionQueryParams.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -104,6 +105,7 @@ AGroundPawn::AGroundPawn()
 		return Part;
 	};
 	RiflePart = MakePart(TEXT("Rifle"), Hands);
+	SlidePart = MakePart(TEXT("Slide"), Hands);
 	MagazinePart = MakePart(TEXT("Magazine"), Hands);
 	LeftPart = MakePart(TEXT("LeftArm"), Hands);
 	RightPart = MakePart(TEXT("RightArm"), Hands);
@@ -147,6 +149,8 @@ void AGroundPawn::BeginPlay()
 {
 	Super::BeginPlay();
 	RiflePart->SetStaticMesh(GroundModels::Rifle());
+	SlidePart->SetStaticMesh(GroundModels::PistolSlide());
+	SlidePart->SetVisibility(false);
 	MagazinePart->SetStaticMesh(GroundModels::Magazine());
 	LeftPart->SetStaticMesh(GroundModels::LeftArm());
 	RightPart->SetStaticMesh(GroundModels::RightArm());
@@ -211,7 +215,9 @@ void AGroundPawn::Become(AUnitBase* Unit)
 	ShowStandIn(false);
 	bDown = false;
 	DownFor = 0.f;
-	Rounds = GroundPawnLocal::FullRounds;
+	bPistol = FParse::Param(FCommandLine::Get(), TEXT("Pistol"));
+	SpareRounds = bPistol ? GroundPawnLocal::FullRounds : 15;
+	Rounds = bPistol ? 15 : GroundPawnLocal::FullRounds;
 	ReloadLeft = 0.f;
 	bCrouchKey = false;
 	UnCrouch();
@@ -226,6 +232,7 @@ void AGroundPawn::Become(AUnitBase* Unit)
 		Driver->SetControlRotation(FRotator(0.0, Unit->GetActorRotation().Yaw, 0.0));
 	}
 	Hands->SetVisibility(true, true);
+	FitWeapon();
 	FlashPart->SetVisibility(false);
 	FlashLight->SetVisibility(false);
 	UE_LOG(LogGunship, Log, TEXT("Ground: the player is now %s"), *Unit->GetName());
@@ -346,6 +353,11 @@ void AGroundPawn::AfterMove(float DeltaSeconds)
 	Unit->SetActorLocationAndRotation(Root, FRotator(0.0, GetActorRotation().Yaw, 0.0));
 	// From just below the lowest place the unit looks from to just above the highest
 	Blindfold->SetWorldLocation(Root + FVector(0.0, 0.0, 167.0));
+	if (Hub->bZombies)
+	{
+		if (USpotLightComponent* Lamp = Unit->FindComponentByClass<USpotLightComponent>())
+			Lamp->SetWorldRotation(Camera->GetComponentRotation());
+	}
 
 	const float Health = Unit->GetHealth();
 	if (Health < LastHealth - 0.02f)
@@ -418,7 +430,7 @@ void AGroundPawn::ReadKeys()
 	const auto Held = [Player](const FKey& Key) { return Player->IsInputKeyDown(Key); };
 	WishMove.X = (Held(EKeys::W) || Held(EKeys::Up) ? 1.0 : 0.0) - (Held(EKeys::S) || Held(EKeys::Down) ? 1.0 : 0.0);
 	WishMove.Y = (Held(EKeys::D) || Held(EKeys::Right) ? 1.0 : 0.0) - (Held(EKeys::A) || Held(EKeys::Left) ? 1.0 : 0.0);
-	bWishFire = Held(EKeys::LeftMouseButton) || bPressed;
+	bWishFire = (!bPistol && Held(EKeys::LeftMouseButton)) || bPressed;
 	bWishAim = Held(EKeys::RightMouseButton);
 	bWishSprint = Held(EKeys::LeftShift) && WishMove.X > 0.0;
 	const bool bLow = bCrouchKey || Held(EKeys::LeftControl);
@@ -511,7 +523,7 @@ void AGroundPawn::Shoot(float Dt)
 		if (ReloadLeft <= 0.f)
 		{
 			ReloadLeft = 0.f;
-			Rounds = GroundPawnLocal::FullRounds;
+			Rounds = bPistol ? 15 : GroundPawnLocal::FullRounds;
 		}
 		return;
 	}
@@ -528,7 +540,7 @@ void AGroundPawn::Shoot(float Dt)
 	}
 	for (int32 Count = 0; Count < 3 && ShotIn <= 0.f && Rounds > 0; ++Count)
 	{
-		ShotIn += GroundPawnLocal::ShotInterval;
+		ShotIn += bPistol ? 0.17f : GroundPawnLocal::ShotInterval;
 		--Rounds;
 		FireRound();
 	}
@@ -605,7 +617,7 @@ void AGroundPawn::HitUnit(AUnitBase& Unit, const FHitResult& Hit, const FVector&
 		// Two in the body, one in the head
 		const FBox Bounds = Hit.GetComponent() ? Hit.GetComponent()->Bounds.GetBox() : FBox(ForceInit);
 		const bool bHead = Bounds.IsValid && Hit.ImpactPoint.Z > FMath::Lerp(Bounds.Min.Z, Bounds.Max.Z, 0.8);
-		Damage = bHead ? 40.f : 16.f;
+		Damage = bHead ? 40.f : (bPistol ? 12.f : 16.f);
 	}
 	else if (Unit.Kind != EUnitKind::Armor)
 	{
@@ -678,7 +690,7 @@ void AGroundPawn::MoveView(float Dt)
 
 	// The rifle: from the hip to the eye, lower when running, down and tilted when reloading
 	const float Smooth = FMath::SmoothStep(0.f, 1.f, Aim);
-	const FVector AimPlace(24.0, -GroundModels::RifleSight.Y, -GroundModels::RifleSight.Z);
+	const FVector AimPlace = bPistol ? FVector(39,0,-5.55) : FVector(24.0, -GroundModels::RifleSight.Y, -GroundModels::RifleSight.Z);
 	FVector Place = FMath::Lerp(FMath::Lerp(GroundPawnLocal::HipPlace, GroundPawnLocal::SprintPlace, static_cast<double>(Sprint)), AimPlace, static_cast<double>(Smooth));
 	FRotator Tilt(-9.f * Sprint, -34.f * Sprint, 6.f * Sprint);
 	const float Loose = 1.f - 0.88f * Smooth;
@@ -700,6 +712,11 @@ void AGroundPawn::MoveView(float Dt)
 		MagazineDown = Part > 0.16f && Part < 0.6f ? FMath::Sin((Part - 0.16f) / 0.44f * UE_PI) : 0.f;
 	}
 	Hands->SetRelativeLocationAndRotation(Place, Tilt);
+	if (bPistol)
+	{
+		const float Travel = Rounds == 0 ? 1.f : FMath::Clamp((FlashLeft + 0.045f) / 0.08f, 0.f, 1.f);
+		SlidePart->SetRelativeLocation(FVector(-3.2 * Travel,0,0));
+	}
 	MagazinePart->SetRelativeLocation(FVector(-4.0, -4.0, -30.0) * MagazineDown);
 	LeftPart->SetRelativeLocation(FVector(ReloadLeft > 0.f ? -18.0 * FMath::Min(1.f, MagazineDown * 2.f) : 0.0, 0.0, -26.0 * MagazineDown));
 }
@@ -796,6 +813,7 @@ void AGroundPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAxisKey(EKeys::MouseX, this, &AGroundPawn::OnMouseX);
 	Input->BindAxisKey(EKeys::MouseY, this, &AGroundPawn::OnMouseY);
 	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AGroundPawn::OnFire);
+	Input->BindKey(EKeys::Q, IE_Pressed, this, &AGroundPawn::SwapWeapon);
 	Input->BindKey(EKeys::R, IE_Pressed, this, &AGroundPawn::OnReload);
 	Input->BindKey(EKeys::C, IE_Pressed, this, &AGroundPawn::OnCrouch);
 	Input->BindKey(EKeys::N, IE_Pressed, this, &AGroundPawn::OnNightVision);
@@ -838,9 +856,30 @@ void AGroundPawn::OnFire()
 	bPressed = true;
 }
 
+void AGroundPawn::FitWeapon()
+{
+	RiflePart->SetStaticMesh(bPistol ? GroundModels::Pistol() : GroundModels::Rifle());
+	MagazinePart->SetStaticMesh(bPistol ? GroundModels::PistolMagazine() : GroundModels::Magazine());
+	LeftPart->SetVisibility(!bPistol);
+	SlidePart->SetVisibility(bPistol);
+	const FVector Muzzle = bPistol ? FVector(14,0,2.7) : GroundModels::RifleMuzzle;
+	FlashPart->SetRelativeLocation(Muzzle + FVector(6,0,0));
+	FlashLight->SetRelativeLocation(Muzzle + FVector(110,0,0));
+}
+
+void AGroundPawn::SwapWeapon()
+{
+	if (!CanAct()) return;
+	ReloadLeft = Aim = 0.f;
+	ShotIn = 0.24f;
+	bPistol = !bPistol;
+	Swap(Rounds, SpareRounds);
+	FitWeapon();
+}
+
 void AGroundPawn::OnReload()
 {
-	if (CanAct() && ReloadLeft <= 0.f && Rounds < GroundPawnLocal::FullRounds)
+	if (CanAct() && ReloadLeft <= 0.f && Rounds < (bPistol ? 15 : GroundPawnLocal::FullRounds))
 	{
 		ReloadLeft = GroundPawnLocal::ReloadTime;
 		ReloadStep = 0;
@@ -940,7 +979,7 @@ FGroundView AGroundPawn::GetView() const
 	FGroundView View;
 	View.Health = bDown ? 0.f : LastHealth;
 	View.Rounds = Rounds;
-	View.RoundsFull = GroundPawnLocal::FullRounds;
+	View.RoundsFull = bPistol ? 15 : GroundPawnLocal::FullRounds;
 	View.Reload = ReloadLeft > 0.f ? 1.f - ReloadLeft / GroundPawnLocal::ReloadTime : -1.f;
 	View.Spread = GetSpread();
 	View.Aim = Aim;

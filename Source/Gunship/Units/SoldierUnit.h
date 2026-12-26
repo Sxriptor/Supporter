@@ -32,6 +32,9 @@ public:
 	/** In the helicopter: alive, but out of sight and out of reach. */
 	void SetAboard();
 	bool IsAboard() const { return bAboard; }
+	/** One of the squad stops, aims and sends a missile after an enemy aircraft. */
+	bool CanTakeLauncher() const { return AimFor <= 0.f && DiveFor <= 0.f && !bBoarding; }
+	void TakeLauncher() { AimFor = 2.2f; }
 
 protected:
 	virtual void Think(float Gap) override;
@@ -44,6 +47,8 @@ protected:
 	virtual void Mime(float Dt) override { Pose(Dt); }
 
 private:
+	bool bZombie = false;
+	UPROPERTY() TObjectPtr<class USpotLightComponent> Headlamp;
 	void ThinkSquad();
 	void ThinkHostile(float Gap);
 	void ThinkMissile();
@@ -53,6 +58,10 @@ private:
 	void Scatter(const FVector& From, float Seconds, float MinWay, float MaxWay);
 	void Walk(float Dt);
 	void Fight(float Dt);
+	/** Rifles at a helicopter, if there is nothing on the ground to shoot at. */
+	void FightAircraft(float Dt);
+	/** What a launcher points at. */
+	const APlaneBase* FindAirTarget() const;
 	void Pose(float Dt);
 	/** Body turned by this much around its middle. -90 is face down, 90 on the back. */
 	void SetBodyPitch(float Pitch, float Sink);

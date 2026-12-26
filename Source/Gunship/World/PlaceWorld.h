@@ -38,6 +38,7 @@ public:
 	virtual void SetHouse(int32 Index, uint8 Damage, bool bLoud) override;
 	virtual bool IsReady() const override { return Step == EStep::Ready; }
 	virtual FText GetPlaceName() const override { return PlaceName; }
+	virtual FString GetStreet(const FVector& Near) const override;
 	virtual float GetExtent() const override;
 	virtual float GroundZ(double X, double Y) const override;
 	/** The first point is where From stands, the last is To or the nearest place to it that can be reached. */

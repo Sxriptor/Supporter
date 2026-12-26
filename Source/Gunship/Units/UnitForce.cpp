@@ -1,5 +1,6 @@
 #include "Units/UnitForce.h"
 
+#include "Air/AirFlight.h"
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -7,7 +8,9 @@
 #include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Engine/DamageEvents.h"
 #include "EngineUtils.h"
+#include "Gunship.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
 #include "Shared/LowPoly.h"
@@ -27,6 +30,8 @@ namespace UnitForceLimits
 	static constexpr int32 MaxFlyers = 16;
 	static constexpr int32 SmokeBits = 220;
 	static constexpr int32 FireBits = 120;
+	/** How far the squad's launcher reaches. */
+	static constexpr float AirRange = 170000.f;
 }
 
 AUnitForce::AUnitForce()
@@ -217,6 +222,7 @@ AGroundUnit* AUnitForce::Spawn(UClass* Class, EUnitKind Kind, ETeam Team, const 
 
 AUnitBase* AUnitForce::SpawnUnit(EUnitKind Kind, ETeam Team, const FVector& Where)
 {
+	if (Team == ETeam::Hostile && GetHub() && GetHub()->bZombies) Kind = EUnitKind::Rifleman;
 	if (Kind == EUnitKind::Helicopter)
 	{
 		CallPickup(Where);
@@ -237,6 +243,7 @@ AUnitBase* AUnitForce::SpawnUnit(EUnitKind Kind, ETeam Team, const FVector& Wher
 
 AUnitBase* AUnitForce::SpawnTruck(const FVector& Where, const FVector& Target, int32 Riders)
 {
+	if (GetHub() && GetHub()->bZombies) return nullptr;
 	FVector Point;
 	if (!HasRoom(ETeam::Hostile) || !FindSpawnPoint(Where, Point))
 	{
@@ -356,6 +363,10 @@ void AUnitForce::Tick(float DeltaSeconds)
 		}
 	}
 
+	if (!bGuest)
+	{
+		StepAirDefence(Dt);
+	}
 	StepFlyers(Dt);
 	StepBlasts(Dt);
 	StepBits(Smoke, SmokeMesh, Dt);
@@ -763,6 +774,106 @@ void AUnitForce::ShowMissile(const FVector& From, APlaneBase* Prey, const FVecto
 	}
 }
 
+AAirFlight* AUnitForce::FindAircraft(const FVector& From, float Range) const
+{
+	AAirFlight* Found = nullptr;
+	double Best = FMath::Square(static_cast<double>(Range));
+	for (TActorIterator<AAirFlight> It(GetWorld()); It; ++It)
+	{
+		const double Squared = FVector::DistSquared(It->GetActorLocation(), From);
+		if (It->bHostile && It->IsUp() && Squared < Best)
+		{
+			Best = Squared;
+			Found = *It;
+		}
+	}
+	return Found;
+}
+
+bool AUnitForce::CanSeeAircraft(const FVector& From, const AAirFlight& Aircraft) const
+{
+	FHitResult Hit;
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, From, Aircraft.GetActorLocation(), ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(GunshipSkySight), false));
+	return !bHit || Cast<AAirFlight>(Hit.GetActor()) || Cast<AUnitBase>(Hit.GetActor());
+}
+
+void AUnitForce::StepAirDefence(float Dt)
+{
+	AirDefenceIn -= Dt;
+	AirWordIn -= Dt;
+	UGunshipHub* Hub = GetHub();
+	if (AirDefenceIn > 0.f || !Hub || Hub->Phase != EMissionPhase::Playing)
+	{
+		return;
+	}
+	AirDefenceIn = 0.7f;
+	ASoldierUnit* Gunner = nullptr;
+	for (AGroundUnit* Unit : Units)
+	{
+		ASoldierUnit* Man = Cast<ASoldierUnit>(Unit);
+		// The hidden one is the player on foot
+		if (!IsValid(Man) || Man->Team != ETeam::Friendly || !Man->IsTarget() || Man->IsHidden() || !Man->CanTakeLauncher() || (Gunner && Man->Kind != EUnitKind::Rocketeer))
+		{
+			continue;
+		}
+		const FVector Eyes = Man->GetActorLocation() + FVector(0, 0, 230);
+		const AAirFlight* Aircraft = FindAircraft(Eyes, UnitForceLimits::AirRange);
+		if (Aircraft && CanSeeAircraft(Eyes, *Aircraft))
+		{
+			Gunner = Man;
+		}
+	}
+	if (!Gunner)
+	{
+		return;
+	}
+	Gunner->TakeLauncher();
+	// A friend up there who can deal with them gets the first chance
+	const bool bFighters = Hub->Planes.ContainsByPredicate([](const TObjectPtr<APlaneBase>& Plane) { return IsValid(Plane.Get()) && Plane->IsA<AAirFlight>(); });
+	AirDefenceIn = Roll(9.f, 13.f) * (bFighters ? 2.f : 1.f);
+	if (AirWordIn <= 0.f)
+	{
+		AirWordIn = 28.f;
+		Hub->Radio(TEXT("squad_air_aim"));
+	}
+}
+
+void AUnitForce::FireAirMissile(const FVector& From)
+{
+	UGunshipHub* Hub = GetHub();
+	AAirFlight* Prey = FindAircraft(From, UnitForceLimits::AirRange * 1.2f);
+	if (!Hub || !Prey)
+	{
+		return;
+	}
+	ShowMissile(From, Prey, Prey->GetActorLocation());
+	Flyers.Last().bOurs = true;
+	Flyers.Last().bMisses = Random.FRand() < (Prey->IsJet() ? 0.4f : 0.25f);
+	UE_LOG(LogGunship, Log, TEXT("Squad missile at a %s, %.0f m"), Prey->IsJet() ? TEXT("jet") : TEXT("helicopter"), FVector::Dist(From, Prey->GetActorLocation()) / 100.0);
+	Hub->OnSquadMissile.Broadcast(From, Prey);
+	if (AirWordIn < 20.f)
+	{
+		AirWordIn = FMath::Max(AirWordIn, 12.f);
+		Hub->Radio(TEXT("squad_air_fire"));
+	}
+}
+
+void AUnitForce::FireAirBullet(AGroundUnit& Shooter, const FVector& Muzzle, AAirFlight& Victim)
+{
+	const FVector At = Victim.GetActorLocation();
+	const bool bHit = Random.FRand() < 0.12f;
+	const FVector End = bHit ? At : At + Random.VRand() * Roll(300.f, 1500.f);
+	if (UGunshipHub* Hub = GetHub())
+	{
+		Hub->OnGroundShot.Broadcast(Muzzle, End, Shooter.Team);
+		if (bHit)
+		{
+			Hub->SquadAirHit = GetWorld()->GetTimeSeconds();
+			Victim.TakeDamage(3.f, FDamageEvent(), nullptr, &Shooter);
+		}
+	}
+}
+
 void AUnitForce::StepFlyers(float Dt)
 {
 	const UWorld* World = GetWorld();
@@ -783,7 +894,14 @@ void AUnitForce::StepFlyers(float Dt)
 			// A player who left takes the target along, except on a guest's screen
 			const bool bLost = Prey ? Prey->AreFlaresOut() : !bGuest;
 			const float Left = Flyer.Life - Flyer.Age;
-			if (Flyer.bAstray)
+			if (Flyer.bMisses && Left < 1.f && !Flyer.bAstray)
+			{
+				// Just past it
+				Flyer.bAstray = true;
+				Flyer.Velocity = (Flyer.Velocity.GetSafeNormal() + Random.VRand() * 0.35).GetSafeNormal() * Flyer.Velocity.Size();
+				Flyer.Life = Flyer.Age + 2.f;
+			}
+			else if (Flyer.bAstray)
 			{
 				if (Left <= 0.f)
 				{
@@ -811,7 +929,24 @@ void AUnitForce::StepFlyers(float Dt)
 				if (Distance < Flyer.Velocity.Size() * Dt + 800.0 || Left <= -1.f)
 				{
 					bDone = true;
-					if (Flyer.Prey.IsValid() && !bGuest)
+					AAirFlight* Struck = Flyer.bOurs ? Cast<AAirFlight>(Flyer.Prey.Get()) : nullptr;
+					if (Struck && !bGuest)
+					{
+						if (UGunshipHub* Hub = GetHub())
+						{
+							Hub->SquadAirHit = GetWorld()->GetTimeSeconds();
+						}
+						Struck->TakeDamage(135.f, FDamageEvent(), nullptr, this);
+						// Only to look at: the damage is done
+						FBlast Flash;
+						Flash.Location = Flyer.At;
+						Flash.Radius = 700.f;
+						Flash.Damage = 0.f;
+						Flash.Weapon = EGunWeapon::Ground;
+						Flash.Team = ETeam::Friendly;
+						QueueBlast(Flash, 0.f);
+					}
+					else if (Flyer.Prey.IsValid() && !bGuest && !Flyer.bOurs)
 					{
 						PlaneHits.Add(Flyer.Prey.Get());
 					}

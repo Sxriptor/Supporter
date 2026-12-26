@@ -13,6 +13,9 @@ namespace GroundModels
 	inline const FVector RifleSight(5.0, 0.0, 10.0);
 
 	UStaticMesh* Rifle();
+	UStaticMesh* Pistol();
+	UStaticMesh* PistolSlide();
+	UStaticMesh* PistolMagazine();
 	/** Its own part, so that it can be taken out. Same origin as the rifle. */
 	UStaticMesh* Magazine();
 	/** The hand under the barrel and the hand at the grip, same origin as the rifle. */

@@ -12,6 +12,7 @@
 #include "Misc/Paths.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/LowPoly.h"
+#include "World/PlaceFinder.h"
 #include "World/PlaceMeshComponent.h"
 #include "World/PlaceModels.h"
 
@@ -104,6 +105,25 @@ bool APlaceWorld::FindOpenPoint(const FVector& Near, float MinDistance, float Ma
 	return true;
 }
 
+FString APlaceWorld::GetStreet(const FVector& Near) const
+{
+	FString Found;
+	double Best = FMath::Square(9000.0);
+	if (Built)
+	{
+		for (const FPlaceStreet& Street : Built->Data.Streets)
+		{
+			const double Squared = FVector2D::DistSquared(Street.At, FVector2D(Near));
+			if (Squared < Best)
+			{
+				Best = Squared;
+				Found = Street.Name;
+			}
+		}
+	}
+	return Found;
+}
+
 bool APlaceWorld::FindDoor(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutInside, FVector& OutDoor) const
 {
 	if (!Built || Built->Data.Houses.IsEmpty())
@@ -171,7 +191,7 @@ APlaceWorld::FBuiltPointer APlaceWorld::Make(const FString& File, bool bNight)
 	if (!It.Data.Load(File))
 	{
 		// The mission waits for a place, so any other one is better than none. If all fail it stays an empty plain
-		const FString Folder = FPaths::GetPath(File);
+		const FString Folder = FPaths::ProjectContentDir() / TEXT("Places");
 		TArray<FString> Others;
 		IFileManager::Get().FindFiles(Others, *(Folder / TEXT("*.json")), true, false);
 		Others.Sort();
@@ -248,7 +268,7 @@ void APlaceWorld::LoadPlace(FName Id)
 	Clear();
 	const UGunshipHub* Hub = UGunshipHub::Get(this);
 	const bool bNight = !Hub || Hub->bNight;
-	const FString File = FPaths::ProjectContentDir() / TEXT("Places") / (Id.ToString() + TEXT(".json"));
+	const FString File = PlaceFiles::GetFile(Id);
 	PlaceName = FText::FromString(Id.ToString().ToUpper());
 	StartTime = FPlatformTime::Seconds();
 	Step = EStep::Making;

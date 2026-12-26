@@ -18,6 +18,8 @@ public:
 	virtual bool IsReady() const { return false; }
 	/** Such as "OUARZAZATE, MOROCCO". */
 	virtual FText GetPlaceName() const { return FText::GetEmpty(); }
+	/** Name of the street here, empty if nobody knows it. */
+	virtual FString GetStreet(const FVector& Near) const { return FString(); }
 	/** The town is a square from -Extent to +Extent, cm. Terrain goes on far beyond it. */
 	virtual float GetExtent() const { return 80000.f; }
 	virtual float GroundZ(double X, double Y) const { return 0.f; }

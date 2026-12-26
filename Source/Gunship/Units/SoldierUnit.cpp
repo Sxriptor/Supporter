@@ -1,5 +1,7 @@
 #include "Units/SoldierUnit.h"
 
+#include "Air/AirFlight.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -17,11 +19,14 @@ namespace SoldierNumbers
 	/** For each bullet, against a man standing in the open at 60 m. */
 	static constexpr float HostileChance = 0.028f;
 	static constexpr float SquadChance = 0.022f;
+	static constexpr float SkyRange = 55000.f;
 }
 
 void ASoldierUnit::Setup(AUnitForce& InForce, EUnitKind InKind, ETeam InTeam, int32 InNumber)
 {
 	Super::Setup(InForce, InKind, InTeam, InNumber);
+	const UGunshipHub* ModeHub = UGunshipHub::Get(this);
+	bZombie = ModeHub && ModeHub->bZombies && Team == ETeam::Hostile;
 	Health = MaxHealth = 30.f;
 	HaltAt = Roll(4000.f, 8000.f);
 	if (Kind == EUnitKind::Rocketeer)
@@ -35,13 +40,26 @@ void ASoldierUnit::Setup(AUnitForce& InForce, EUnitKind InKind, ETeam InTeam, in
 	Body = NewObject<USceneComponent>(this);
 	Body->SetupAttachment(Base);
 	Body->RegisterComponent();
-	TorsoPart = AddPart(Body, UnitModels::Torso(Team, Number), FVector::ZeroVector, Warmth, true);
+	TorsoPart = AddPart(Body, bZombie ? UnitModels::Infected(Number, false) : UnitModels::Torso(Team, Number), FVector::ZeroVector, Warmth, true);
 	LegLeft = AddPart(Body, UnitModels::Leg(Team, Number), FVector(0, -16, UnitModels::HipHeight), Warmth, true);
 	LegRight = AddPart(Body, UnitModels::Leg(Team, Number), FVector(0, 16, UnitModels::HipHeight), Warmth, true);
 	// Its shadow is lost in that of the torso
-	ArmsPart = AddPart(Body, UnitModels::Arms(Team, Kind, Number), FVector(0, 0, UnitModels::ShoulderHeight), Warmth, false);
+	ArmsPart = AddPart(Body, bZombie ? UnitModels::Infected(Number, true) : UnitModels::Arms(Team, Kind, Number), FVector(0, 0, UnitModels::ShoulderHeight), Warmth, false);
 	if (Team == ETeam::Friendly)
 	{
+		if (ModeHub && ModeHub->bZombies)
+		{
+			Headlamp = NewObject<USpotLightComponent>(this);
+			Headlamp->SetupAttachment(TorsoPart);
+			Headlamp->SetRelativeLocationAndRotation(FVector(37,0,207), FRotator(-9,0,0));
+			Headlamp->IntensityUnits = ELightUnits::Candelas;
+			Headlamp->SetIntensity(1600.f);
+			Headlamp->SetAttenuationRadius(3200.f);
+			Headlamp->SetInnerConeAngle(10.f);
+			Headlamp->SetOuterConeAngle(24.f);
+			Headlamp->SetCastShadows(false);
+			Headlamp->RegisterComponent();
+		}
 		GlowPart = AddPart(Body, UnitModels::Glow(), FVector(-6, 0, UnitModels::ManHeight + 12.f), 1.f, false);
 		GlowPart->SetVisibility(false);
 	}
@@ -150,7 +168,7 @@ void ASoldierUnit::PathFailed()
 	}
 	++Fails;
 	AskIn = 1.5f;
-	if (Fails >= 4 && (bOrder || bBoarding))
+	if (!bZombie && Fails >= 4 && (bOrder || bBoarding))
 	{
 		// Rather through a wall than stuck for the rest of the mission
 		Fails = 0;
@@ -192,7 +210,7 @@ void ASoldierUnit::Think(float Gap)
 	{
 		return;
 	}
-	Push = GetForce().GetPush(*this, Team == ETeam::Friendly ? 380.f : 260.f);
+	Push = GetForce().GetPush(*this, bZombie ? 110.f : (Team == ETeam::Friendly ? 380.f : 260.f));
 	if (bBoarding)
 	{
 		bHalt = false;
@@ -208,6 +226,24 @@ void ASoldierUnit::Think(float Gap)
 	}
 	AGroundUnit* Enemy = GetForce().FindEnemy(*this, Distance);
 	Target = Enemy;
+	if (bZombie)
+	{
+		WantSpeed = 455.f + (Number % 4) * 55.f;
+		bSees = Enemy && Distance < 1200.f && GetForce().CanSee(GetChest(), Enemy->GetChest(), this);
+		bHalt = bSees && Distance < 145.f;
+		if (bSees)
+		{
+			DropPath();
+			if (!bHalt) Path.Add(Enemy->GetActorLocation());
+		}
+		else if (Enemy && !bAsking && AskIn <= 0.f && (!HasPath() || FVector::DistXY(SpotEnemy, Enemy->GetActorLocation()) > 700.))
+		{
+			SpotEnemy = Enemy->GetActorLocation();
+			AskIn = Roll(0.7f, 1.3f);
+			AskPath(SpotEnemy, false);
+		}
+		return;
+	}
 	bSees = Enemy && Distance < SoldierNumbers::Range
 		&& GetForce().CanSee(GetActorLocation() + FVector(0, 0, FMath::Lerp(200.0, 130.0, static_cast<double>(Crouch))), Enemy->GetChest(), this);
 	if (ScatterFor > 0.f)
@@ -244,7 +280,7 @@ void ASoldierUnit::ThinkSquad()
 			StandFor = Roll(3.f, 6.f);
 		}
 	}
-	bHalt = bHold || StandFor > 0.f || !HasPath();
+	bHalt = bHold || StandFor > 0.f || AimFor > 0.f || !HasPath();
 
 	// The first wait for the last, the last run
 	const float Lead = GetForce().GetSquadWay() - GetWayLeft();
@@ -364,7 +400,7 @@ void ASoldierUnit::TakeBlast(const FBlast& Blast)
 		return;
 	}
 	const float Fear = Team == ETeam::Civilian ? 7000.f : Blast.Radius * 1.5f + 1100.f;
-	if (Way < Fear && DiveFor <= 0.f && ScatterFor <= 0.f)
+	if (!bZombie && Way < Fear && DiveFor <= 0.f && ScatterFor <= 0.f)
 	{
 		AimFor = 0.f;
 		if (MissileIn < 3.f)
@@ -422,13 +458,39 @@ FVector ASoldierUnit::GetMuzzle() const
 
 void ASoldierUnit::Fight(float Dt)
 {
+	if (bZombie)
+	{
+		ShotIn -= Dt;
+		AGroundUnit* Victim = Target.Get();
+		if (ShotIn <= 0.f && Victim && Victim->IsTarget() && bSees &&
+			FVector::Dist(GetActorLocation(), Victim->GetActorLocation()) <= 175. &&
+			GetForce().CanSee(GetChest(), Victim->GetChest(), this))
+		{
+			ShotIn = 1.25f;
+			FBlast Bite;
+			Bite.Team = Team;
+			Bite.Weapon = EGunWeapon::Ground;
+			Bite.Location = GetChest();
+			Bite.Damage = 4.f;
+			Victim->Hurt(Bite.Damage, Bite);
+		}
+		return;
+	}
 	if (AimFor > 0.f)
 	{
 		AimFor -= Dt;
 		if (AimFor <= 0.f)
 		{
 			MissileIn = Roll(13.f, 17.f);
-			GetForce().FireMissile(GetActorLocation() + FVector(0, 0, 230));
+			const FVector From = GetActorLocation() + FVector(0, 0, 230);
+			if (Team == ETeam::Friendly)
+			{
+				GetForce().FireAirMissile(From);
+			}
+			else
+			{
+				GetForce().FireMissile(From);
+			}
 		}
 		return;
 	}
@@ -439,6 +501,11 @@ void ASoldierUnit::Fight(float Dt)
 	}
 	AGroundUnit* Enemy = Target.Get();
 	const bool bReady = Enemy && Enemy->IsTarget() && bSees && bHalt && Speed < 80.f && ScatterFor <= 0.f && !bBoarding;
+	if (!bReady && Team == ETeam::Friendly && !bSees && !IsHidden() && ScatterFor <= 0.f && !bBoarding)
+	{
+		FightAircraft(Dt);
+		return;
+	}
 	if (!bReady)
 	{
 		BurstLeft = 0;
@@ -481,7 +548,48 @@ void ASoldierUnit::Fight(float Dt)
 		// Rifles do next to nothing to vehicles
 		const bool bSoft = Enemy->IsA<ASoldierUnit>();
 		const float Damage = bSoft ? 10.f : Enemy->Kind == EUnitKind::Armor ? 0.f : 4.f;
-		GetForce().FireBullet(*this, GetMuzzle(), *Enemy, Team == ETeam::Friendly ? SoldierNumbers::SquadChance * (bSoft ? 1.f : 4.f) : SoldierNumbers::HostileChance, Damage);
+		float Chance = Team == ETeam::Friendly ? SoldierNumbers::SquadChance * (bSoft ? 1.f : 4.f) : SoldierNumbers::HostileChance;
+		// The squad normally trades fire at range. Give it a chance to stop a rush.
+		const ASoldierUnit* Soldier = Cast<ASoldierUnit>(Enemy);
+		if (Team == ETeam::Friendly && Soldier && Soldier->bZombie)
+			Chance = FMath::Lerp(0.36f, Chance, FMath::Clamp(Distance / 3500.f, 0.f, 1.f));
+		GetForce().FireBullet(*this, GetMuzzle(), *Enemy, Chance, Damage);
+	}
+}
+
+const APlaneBase* ASoldierUnit::FindAirTarget() const
+{
+	return Team == ETeam::Friendly ? GetForce().FindAircraft(GetActorLocation(), 300000.f) : GetForce().FindPlane();
+}
+
+void ASoldierUnit::FightAircraft(float Dt)
+{
+	BurstIn -= Dt;
+	ShotIn -= Dt;
+	if (BurstLeft <= 0 && BurstIn > 0.f)
+	{
+		return;
+	}
+	AAirFlight* Aircraft = GetForce().FindAircraft(GetActorLocation(), SoldierNumbers::SkyRange);
+	const FVector Muzzle = GetActorLocation() + FVector(0, 0, 175);
+	// A jet is too fast for a rifle
+	if (!Aircraft || Aircraft->IsJet() || (BurstLeft <= 0 && !GetForce().CanSeeAircraft(Muzzle, *Aircraft)))
+	{
+		BurstLeft = 0;
+		BurstIn = 1.f;
+		return;
+	}
+	if (BurstLeft <= 0)
+	{
+		BurstLeft = GetForce().GetRandom().RandRange(3, 6);
+		BurstIn = Roll(2.5f, 4.5f);
+		ShotIn = 0.f;
+	}
+	if (ShotIn <= 0.f)
+	{
+		ShotIn = 0.12f;
+		--BurstLeft;
+		GetForce().FireAirBullet(*this, Muzzle + (Aircraft->GetActorLocation() - Muzzle).GetSafeNormal() * 100.0, *Aircraft);
 	}
 }
 
@@ -572,7 +680,7 @@ void ASoldierUnit::Walk(float Dt)
 	}
 	else if (AimFor > 0.f)
 	{
-		if (const APlaneBase* Plane = GetForce().FindPlane())
+		if (const APlaneBase* Plane = FindAirTarget())
 		{
 			WantYaw = (Plane->GetActorLocation() - Here).ToOrientationRotator().Yaw;
 		}
@@ -609,7 +717,7 @@ void ASoldierUnit::SetBodyPitch(float Pitch, float Sink)
 void ASoldierUnit::Pose(float Dt)
 {
 	const bool bFighting = bSees && bHalt && Kind != EUnitKind::MissileTeam && Team != ETeam::Civilian;
-	const bool bLow = Speed < 60.f && DiveFor <= 0.f && AimFor <= 0.f && ((bFighting && Number % 3 != 0) || Stress > 0.7f);
+	const bool bLow = !bZombie && Speed < 60.f && DiveFor <= 0.f && AimFor <= 0.f && ((bFighting && Number % 3 != 0) || Stress > 0.7f);
 	Crouch = FMath::FInterpConstantTo(Crouch, bLow ? 1.f : 0.f, Dt, 3.5f);
 	Prone = FMath::FInterpConstantTo(Prone, DiveFor > 0.f ? 1.f : 0.f, Dt, 3.f);
 
@@ -636,7 +744,7 @@ void ASoldierUnit::Pose(float Dt)
 	else if (AimFor > 0.f)
 	{
 		WantArms = 45.f;
-		if (const APlaneBase* Plane = GetForce().FindPlane())
+		if (const APlaneBase* Plane = FindAirTarget())
 		{
 			WantArms = static_cast<float>((Plane->GetActorLocation() - GetActorLocation()).ToOrientationRotator().Pitch);
 		}
@@ -649,6 +757,7 @@ void ASoldierUnit::Pose(float Dt)
 	{
 		WantArms = 0.f;
 	}
+	if (bZombie) WantArms = 4.f + Swing * 0.35f + (ShotIn > 1.f ? -28.f : 0.f);
 	ArmPitch = FMath::FInterpTo(ArmPitch, WantArms, Dt, 9.f);
 	ArmsPart->SetRelativeRotation(FRotator(ArmPitch, 0.f, 0.f));
 
@@ -702,6 +811,7 @@ void ASoldierUnit::Unpack(const FUnitState& In)
 
 void ASoldierUnit::Die(const FBlast& Cause)
 {
+	if (Headlamp) Headlamp->SetVisibility(false);
 	AimFor = 0.f;
 	if (GlowPart)
 	{

@@ -107,6 +107,10 @@ private:
 	void HandleShot(EGunWeapon Weapon, const FVector& Muzzle);
 	void HandleMissile(const FVector& From);
 	void HandleVision(EVision Vision);
+	void HandleGroundShot(const FVector& From, const FVector& To, ETeam Team);
+	void HandleAirKill(bool bJet);
+	/** What the squad and the crew really see and hear, twice a second. The radio says nothing else. */
+	void WatchFight();
 	void HandlePickup(bool bLeft);
 	void WatchPlane();
 	/** Not again within Pause seconds. */
@@ -117,6 +121,8 @@ private:
 	void ForPlanes(TFunctionRef<void(APlaneBase&)> Do) const;
 	double Now() const;
 	UGunshipHub* GetHub() const;
+	/** ", MAIN STREET", or nothing. */
+	FString Street(const FVector& Where) const;
 	void SetTask(const FString& Text, const FVector& Where = FVector::ZeroVector);
 
 	ELeg Leg = ELeg::None;
@@ -157,6 +163,16 @@ private:
 	float CalledAt = 0.f;
 	int32 HelicopterCalls = 0;
 
+	/** Bullets that came close to the squad: the last one, and the first after a quiet time. */
+	double LastFire = -100.0;
+	double FireSince = -100.0;
+	/** Vehicles the radio has told of, and how far each was. */
+	TMap<TWeakObjectPtr<AUnitBase>, double> VehicleWay;
+	TSet<TWeakObjectPtr<AUnitBase>> VehiclesTold;
+	/** Enemies near the squad that the players took out at this checkpoint. */
+	int32 HelpingKills = 0;
+	/** Say that the sky is clear, if it is. */
+	double ClearSkyAt = -1.0;
 	double LastKill = -100.0;
 	int32 Streak = 0;
 	double LastShot = 0.0;

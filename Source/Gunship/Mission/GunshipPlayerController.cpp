@@ -12,6 +12,13 @@
 #include "TimerManager.h"
 #include "UI/SGunshipHud.h"
 #include "UI/SGunshipMenu.h"
+#include "World/PlaceFinder.h"
+
+namespace PlaceParts
+{
+	/** Sent for one request: enough to be quick, too few to fill the line. */
+	static constexpr int32 AtOnce = 16;
+}
 
 void AGunshipPlayerController::BeginPlay()
 {
@@ -48,6 +55,42 @@ void AGunshipPlayerController::PlayerTick(float DeltaTime)
 	{
 		SentWish = UAirSession::GetWish();
 		ServerWish(static_cast<uint8>(SentWish));
+	}
+}
+
+void AGunshipPlayerController::FetchPlace(FName Id)
+{
+	const UPlaceFinder* Finder = UPlaceFinder::Get(this);
+	const int32 Next = Finder ? Finder->GetWanted(Id) : 0;
+	if (Finder && (AskedPart == INDEX_NONE || Next >= AskedPart + PlaceParts::AtOnce))
+	{
+		AskedPart = Next;
+		ServerPlace(Next);
+	}
+}
+
+void AGunshipPlayerController::ServerPlace_Implementation(int32 First)
+{
+	UPlaceFinder* Finder = UPlaceFinder::Get(this);
+	const UGunshipHub* Hub = UGunshipHub::Get(this);
+	if (!Finder || !Hub || First < 0)
+	{
+		return;
+	}
+	// Only the one that is played, whatever the guest asks for
+	const TArray<uint8>& All = Finder->GetPacked(Hub->PlaceId);
+	for (int32 Index = First; Index < First + PlaceParts::AtOnce && static_cast<int64>(Index) * UPlaceFinder::PartSize < All.Num(); ++Index)
+	{
+		const int32 From = Index * UPlaceFinder::PartSize;
+		ClientPlace(Hub->PlaceId, Index, All.Num(), TArray<uint8>(All.GetData() + From, FMath::Min(UPlaceFinder::PartSize, All.Num() - From)));
+	}
+}
+
+void AGunshipPlayerController::ClientPlace_Implementation(FName Id, int32 Index, int32 Total, const TArray<uint8>& Bytes)
+{
+	if (UPlaceFinder* Finder = UPlaceFinder::Get(this))
+	{
+		Finder->TakePart(Id, Index, Total, Bytes);
 	}
 }
 

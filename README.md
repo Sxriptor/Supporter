@@ -73,6 +73,17 @@ The others choose PLAY ONLINE, type or paste that address and press Enter. In th
 
 To try it on one PC: `Tools\net.ps1 -HostArgs '-Place=outpost -Day -AutoFire' -GuestArgs '-AutoFire'`.
 
+## Play at your own address
+
+Choose PLAY AT YOUR ADDRESS in the menu, type street, town and country, press Enter. The game gets the streets and houses around it from
+OpenStreetMap and the hills from elevation tiles, builds the town in under a minute and puts a mission with its own name into your streets.
+Houses stand where real ones are but do not look like them. Where the map has streets and hardly any houses, the game makes houses up.
+
+- The address is sent to OpenStreetMap's search (Nominatim), and its position to a public map server (Overpass) and to the elevation tiles on AWS.
+- The address is not saved. The finished town is, in `%LOCALAPPDATA%\Gunship\Places`, not in the folder of the game: you can give the game to
+  friends without giving them your street. The same page in the menu deletes these towns.
+- Friends who join a game you host there get the town from you while they load, street names included.
+
 ## Add a real town
 
 With Node 18 or newer, one line adds almost any place on Earth:

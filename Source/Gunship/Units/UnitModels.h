@@ -15,6 +15,7 @@ namespace UnitModels
 	inline constexpr float ManHeight = 178.f * ManScale;
 
 	/** Origin between the feet. */
+	UStaticMesh* Infected(int32 Look, bool bArms);
 	UStaticMesh* Torso(ETeam Team, int32 Look);
 	/** Origin at the hip. */
 	UStaticMesh* Leg(ETeam Team, int32 Look);

@@ -15,6 +15,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnUnitKilled, AUnitBase*, const FBlast& /*
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnGroundShot, const FVector& /*From*/, const FVector& /*To*/, ETeam);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnVision, EVision);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlace, const FVector&);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnSquadMissile, const FVector& /*From*/, APlaneBase* /*Prey*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnWhat, FName);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnTank, const FTankHurt&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnRound, const FGunRound&);
@@ -48,6 +49,9 @@ public:
 	//~ Mission state: written by Mission/ only (through SetPhase and friends), read by all
 	EMissionPhase Phase = EMissionPhase::Loading;
 	bool bNight = true;
+	bool bZombies = false;
+	/** Id of the place, on a guest's PC the host's. */
+	FName PlaceId;
 	FText Objective;
 	/** Where the squad is headed, for the marker. Zero if nowhere. */
 	FVector ObjectivePlace = FVector::ZeroVector;
@@ -86,6 +90,10 @@ public:
 	FOnTank OnTank;
 	/** Launched at the plane from here. */
 	FOnPlace OnMissile;
+	/** The squad's answer to an enemy jet or helicopter. */
+	FOnSquadMissile OnSquadMissile;
+	/** When the squad last hit an enemy aircraft, to know whose kill it is. */
+	double SquadAirHit = -100.0;
 	FOnHubEvent OnFlares;
 	//~ For the online link: every round of every plane, rockets on the ground, houses that look different now
 	FOnRound OnRound;

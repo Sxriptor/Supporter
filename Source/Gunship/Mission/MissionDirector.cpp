@@ -2,6 +2,7 @@
 
 #include "Air/AirFlight.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/WorldSettings.h"
 #include "Gunship.h"
 #include "HAL/PlatformMisc.h"
@@ -22,6 +23,14 @@ namespace MissionLocal
 	static constexpr double LongestWay = 125000.0;
 	static constexpr float NearestSpawn = 15000.f;
 	static constexpr float FarthestSpawn = 35000.f;
+	/** A bullet this close to a man is fire on the squad. */
+	static constexpr double CloseShot = 700.0;
+	/** From here on a vehicle is the squad's business. */
+	static constexpr double VehicleNear = 14000.0;
+	static constexpr double HelicopterNear = 85000.0;
+	static constexpr double JetNear = 220000.0;
+	/** Kills within this distance of the squad are help. */
+	static constexpr double HelpNear = 25000.0;
 
 	static bool IsVehicle(EUnitKind Kind)
 	{
@@ -77,15 +86,8 @@ void AMissionDirector::BeginPlay()
 	if (UGunshipHub* Hub = GetHub())
 	{
 		Hub->OnUnitKilled.AddUObject(this, &AMissionDirector::HandleKill);
-		Hub->OnAirKill.AddWeakLambda(this, [this](bool bJet)
-		{
-			if (UGunshipHub* AirHub = GetHub())
-			{
-				++AirHub->VehicleKills;
-				AirHub->Score += bJet ? 600 : 400;
-				Say(TEXT("kill_vehicle"), 5.f);
-			}
-		});
+		Hub->OnAirKill.AddUObject(this, &AMissionDirector::HandleAirKill);
+		Hub->OnGroundShot.AddUObject(this, &AMissionDirector::HandleGroundShot);
 		Hub->OnBlast.AddUObject(this, &AMissionDirector::HandleBlast);
 		Hub->OnShot.AddUObject(this, &AMissionDirector::HandleShot);
 		Hub->OnMissile.AddUObject(this, &AMissionDirector::HandleMissile);
@@ -140,6 +142,7 @@ void AMissionDirector::SetLeg(ELeg New)
 	Leg = New;
 	LegTime = 0.f;
 	Groups.Reset();
+	HelpingKills = 0;
 }
 
 // ---- Behind the menu
@@ -532,6 +535,7 @@ void AMissionDirector::Tick(float DeltaSeconds)
 	{
 		DriveTick = 0.f;
 		DriveHostiles();
+		WatchFight();
 	}
 	// Once the helicopter is down the units find their own way in
 	GatherTick += DeltaSeconds;
@@ -573,12 +577,19 @@ void AMissionDirector::TickBriefing()
 	}
 }
 
+FString AMissionDirector::Street(const FVector& Where) const
+{
+	const UGunshipHub* Hub = GetHub();
+	const FString Name = Hub && Hub->Place ? Hub->Place->GetStreet(Where) : FString();
+	return Name.IsEmpty() ? Name : TEXT(", ") + Name;
+}
+
 void AMissionDirector::StartMarch(int32 Index)
 {
 	SetLeg(ELeg::March);
 	GoalIndex = Index;
 	const bool bLast = Index == Goals.Num() - 1;
-	SetTask(bLast ? FString(TEXT("Cover the squad to the landing zone")) : FString::Printf(TEXT("Cover the squad to checkpoint %d of %d"), Index + 1, Goals.Num() - 1), Goals[Index]);
+	SetTask(bLast ? TEXT("Cover the squad to the landing zone") + Street(Goals[Index]) : FString::Printf(TEXT("Cover the squad to checkpoint %d of %d%s"), Index + 1, Goals.Num() - 1, *Street(Goals[Index])), Goals[Index]);
 	LeftToGoal = FVector::Dist2D(Middle, Goals[Index]);
 	NoProgress = 0.f;
 	TimesStuck = 0;
@@ -609,7 +620,7 @@ void AMissionDirector::TickMarch(float DeltaSeconds)
 	{
 		NoProgress += DeltaSeconds;
 	}
-	if (NoProgress > 10.f && CountNear(18000.f) > 0)
+	if (NoProgress > 10.f && Now() - LastFire < 5.0)
 	{
 		Say(TEXT("squad_pinned"), 40.f);
 	}
@@ -677,7 +688,7 @@ void AMissionDirector::TickHold()
 	const bool bClear = CountNear(30000.f) <= 2;
 	if (bClear || LegTime > 105.f)
 	{
-		if (bClear)
+		if (bClear && HelpingKills >= 2)
 		{
 			Say(TEXT("squad_thanks"), 30.f);
 		}
@@ -790,7 +801,8 @@ void AMissionDirector::Lose(const FString& Reason, FName Line)
 
 void AMissionDirector::PlanWave(int32 Number)
 {
-	if (UGunshipHub* AirHub = GetHub()) AirHub->OnAirWave.Broadcast(Number);
+	const bool bHorde = GetHub()->bZombies;
+	if (!bHorde) GetHub()->OnAirWave.Broadcast(Number);
 	const float Scale = Difficulty == 0 ? 0.7f : Difficulty == 2 ? 1.35f : 1.f;
 	const auto Add = [this, Scale](EUnitKind Kind, int32 Count, float At, int32 Riders = 0)
 	{
@@ -801,6 +813,12 @@ void AMissionDirector::PlanWave(int32 Number)
 		Group.Riders = Riders > 0 ? FMath::Max(FMath::RoundToInt32(Riders * Scale), 2) : 0;
 		Group.At = At;
 	};
+	if (bHorde)
+	{
+		for (int32 Pack = 0; Pack < 4 + FMath::Min(Number, 2); ++Pack)
+			Add(EUnitKind::Rifleman, 6 + FMath::Min(Number, 3), 2.f + Pack * 7.f);
+		return;
+	}
 	switch (Number)
 	{
 	case 0:
@@ -862,20 +880,10 @@ void AMissionDirector::SendGroups()
 	const FGroup Group = Groups[Index];
 	Groups.RemoveAt(Index);
 	// With no room for them they stay away: waiting for room would hold up the squad
-	if (Hub->Force->CountAlive(ETeam::Hostile) + Group.Count + Group.Riders <= MissionLocal::MostHostiles && SendGroup(Group))
+	if (Hub->Force->CountAlive(ETeam::Hostile) + Group.Count + Group.Riders <= MissionLocal::MostHostiles)
 	{
-		if (Group.Kind == EUnitKind::Armor)
-		{
-			Say(TEXT("squad_armor"), 30.f);
-		}
-		else if (MissionLocal::IsVehicle(Group.Kind))
-		{
-			Say(TEXT("squad_vehicle"), 25.f);
-		}
-		else if (Group.Kind != EUnitKind::MissileTeam)
-		{
-			Say(TEXT("squad_contact"), 30.f);
-		}
+		// The radio waits until they are really there, see WatchFight
+		SendGroup(Group);
 	}
 }
 
@@ -890,7 +898,8 @@ bool AMissionDirector::FindHouse(FVector& OutInside, FVector& OutDoor)
 	bool bFound = false;
 	for (int32 Try = 0; Try < 8; ++Try)
 	{
-		if (!Hub->Place->FindDoor(Middle, MissionLocal::NearestSpawn, MissionLocal::FarthestSpawn, Random, OutInside, OutDoor))
+		if (!Hub->Place->FindDoor(Middle, Hub->bZombies ? 5500.f : MissionLocal::NearestSpawn,
+			Hub->bZombies ? 12500.f : MissionLocal::FarthestSpawn, Random, OutInside, OutDoor))
 		{
 			break;
 		}
@@ -939,14 +948,14 @@ bool AMissionDirector::SendGroup(const FGroup& Group)
 	// Nobody appears in the open: people come out of houses, vehicles drive in from the edge of the town
 	UGunshipHub* Hub = GetHub();
 	const bool bVehicle = MissionLocal::IsVehicle(Group.Kind);
-	FVector Inside, Spot;
+	FVector Inside, Spot = FVector::ZeroVector;
 	const bool bHouse = !bVehicle && FindHouse(Inside, Spot);
-	if (!bHouse && !FindWayIn(Spot))
+	if (!bHouse && !(Hub->bZombies ? FindSpot(Middle, 8500.f, 17500.f, false, Spot) : FindWayIn(Spot)))
 	{
 		UE_LOG(LogGunship, Log, TEXT("No house and no road for a group"));
 		return false;
 	}
-	if (!bHouse && (!bVehicle || Group.Kind == EUnitKind::Truck))
+	if (!Hub->bZombies && !bHouse && (!bVehicle || Group.Kind == EUnitKind::Truck))
 	{
 		// No house left for them: they get a lift
 		UE_LOG(LogGunship, Log, TEXT("Sent a truck in by road, %.0f m from the middle"), Spot.Size2D() * 0.01);
@@ -967,13 +976,13 @@ bool AMissionDirector::SendGroup(const FGroup& Group)
 		}
 		++Sent;
 		FVector Target;
-		if (Group.Kind != EUnitKind::MissileTeam && FindSpot(Middle, 3000.f, 9000.f, false, Target))
+		if (!Hub->bZombies && Group.Kind != EUnitKind::MissileTeam && FindSpot(Middle, 3000.f, 9000.f, false, Target))
 		{
 			Unit->OrderMove(Target);
 			LastOrder.Add(Unit, Now());
 		}
 	}
-	UE_LOG(LogGunship, Log, TEXT("Sent %d %s, %.0f m from the squad"), Sent, bHouse ? TEXT("out of a house") : TEXT("in by road"), FVector::Dist2D(Middle, Spot) * 0.01);
+	UE_LOG(LogGunship, Log, TEXT("Sent %d %s, %.0f m from the squad"), Sent, bHouse ? TEXT("out of a house") : Hub->bZombies ? TEXT("on foot") : TEXT("in by road"), FVector::Dist2D(Middle, Spot) * 0.01);
 	return Sent > 0;
 }
 
@@ -986,6 +995,12 @@ void AMissionDirector::SendAmbient()
 	}
 	FGroup& Group = Groups.AddDefaulted_GetRef();
 	Group.At = LegTime;
+	if (Hub->bZombies)
+	{
+		Group.Kind = EUnitKind::Rifleman;
+		Group.Count = Random.RandRange(5, 8);
+		return;
+	}
 	const float Dice = Random.FRand();
 	if (GoalIndex > 0 && Dice < 0.18f)
 	{
@@ -1004,6 +1019,7 @@ void AMissionDirector::SendAmbient()
 void AMissionDirector::DriveHostiles()
 {
 	const UGunshipHub* Hub = GetHub();
+	if (Hub->bZombies) return; // Each infected tracks its own nearest squad member.
 	if (!Hub->Force)
 	{
 		return;
@@ -1077,7 +1093,106 @@ void AMissionDirector::Say(FName Line, float Pause)
 		return;
 	}
 	LastSaid.Add(Line, Time);
+	UE_LOG(LogGunship, Log, TEXT("Says %s: enemies within 100 m %d, 200 m %d, last fire on the squad %.1f s ago"), *Line.ToString(), CountNear(10000.f), CountNear(20000.f), Time - LastFire);
 	Hub->Radio(Line);
+}
+
+void AMissionDirector::HandleGroundShot(const FVector& From, const FVector& To, ETeam Team)
+{
+	if (Team != ETeam::Hostile || Leg == ELeg::None || Leg == ELeg::Menu || Leg == ELeg::Over)
+	{
+		return;
+	}
+	for (const FMember& Member : Squad)
+	{
+		const AUnitBase* Unit = Member.Unit.Get();
+		if (Unit && !Member.bDead && FMath::PointDistToSegment(Unit->GetActorLocation() + FVector(0.0, 0.0, 100.0), From, To) < MissionLocal::CloseShot)
+		{
+			const double Time = Now();
+			if (Time - LastFire > 15.0)
+			{
+				FireSince = Time;
+			}
+			LastFire = Time;
+			return;
+		}
+	}
+}
+
+void AMissionDirector::WatchFight()
+{
+	const UGunshipHub* Hub = GetHub();
+	const double Time = Now();
+	if (Time - LastFire < 1.5 && FireSince >= 0.0)
+	{
+		// Once for each fight, when it begins
+		FireSince = -100.0;
+		Say(TEXT("squad_contact"), 25.f);
+	}
+	if (Hub->Force)
+	{
+		TArray<AUnitBase*> Units;
+		Hub->Force->GetUnits(ETeam::Hostile, Units);
+		for (AUnitBase* Unit : Units)
+		{
+			if (!Unit || !Unit->IsAlive() || !MissionLocal::IsVehicle(Unit->Kind) || VehiclesTold.Contains(Unit))
+			{
+				continue;
+			}
+			const double Way = FVector::Dist2D(Unit->GetActorLocation(), Middle);
+			const double* Before = VehicleWay.Find(Unit);
+			const bool bArmor = Unit->Kind == EUnitKind::Armor;
+			// Coming closer, or a gun that is already near enough
+			if (Before && Way < MissionLocal::VehicleNear * (bArmor ? 1.3 : 1.0) && (Way < *Before - 100.0 || (Unit->Kind != EUnitKind::Truck && Way < 9000.0)))
+			{
+				VehiclesTold.Add(Unit);
+				Say(bArmor ? TEXT("squad_armor") : TEXT("squad_vehicle"), 20.f);
+			}
+			VehicleWay.Add(Unit, Way);
+		}
+	}
+
+	bool bSky = false;
+	for (TActorIterator<AAirFlight> It(GetWorld()); It; ++It)
+	{
+		if (!It->bHostile || !It->IsUp())
+		{
+			continue;
+		}
+		const double Way = FVector::Dist(It->GetActorLocation(), Middle);
+		bSky |= Way < MissionLocal::JetNear;
+		if (Way < (It->IsJet() ? MissionLocal::JetNear : MissionLocal::HelicopterNear))
+		{
+			Say(It->IsJet() ? TEXT("air_jet") : TEXT("air_helicopter"), 70.f);
+		}
+	}
+	if (ClearSkyAt >= 0.0 && Time > ClearSkyAt)
+	{
+		ClearSkyAt = -1.0;
+		if (!bSky)
+		{
+			Say(TEXT("squad_air_clear"));
+		}
+	}
+}
+
+void AMissionDirector::HandleAirKill(bool bJet)
+{
+	UGunshipHub* Hub = GetHub();
+	if (!Hub || Leg == ELeg::None || Leg == ELeg::Menu || Leg == ELeg::Over)
+	{
+		return;
+	}
+	if (Now() - Hub->SquadAirHit < 0.5)
+	{
+		UE_LOG(LogGunship, Log, TEXT("The squad shot down the %s"), bJet ? TEXT("jet") : TEXT("helicopter"));
+		Say(TEXT("squad_air_kill"));
+		ClearSkyAt = Now() + 6.0;
+		return;
+	}
+	++Hub->VehicleKills;
+	Hub->Score += bJet ? 600 : 400;
+	Say(TEXT("good_hit"), 3.f);
 }
 
 void AMissionDirector::HandleKill(AUnitBase* Unit, const FBlast& Cause)
@@ -1134,6 +1249,7 @@ void AMissionDirector::HandleKill(AUnitBase* Unit, const FBlast& Cause)
 	const double Time = Now();
 	Streak = Time - LastKill < 1.5 ? Streak + 1 : 1;
 	LastKill = Time;
+	HelpingKills += FVector::Dist2D(Unit->GetActorLocation(), Middle) < MissionLocal::HelpNear ? 1 : 0;
 	Hub->Score += MissionLocal::Worth(Unit->Kind) + (Streak - 1) * 50;
 	if (MissionLocal::IsVehicle(Unit->Kind))
 	{

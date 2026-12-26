@@ -110,7 +110,7 @@ public:
 	ANetLink();
 
 	/** Host, right after the spawn. */
-	void Setup(FName InPlaceId, bool bInNight);
+	void Setup(FName InPlaceId, bool bInNight, bool bInZombies);
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -128,6 +128,7 @@ private:
 	void HandleTank(const FTankHurt& Hurt);
 	void HandleRocket(const FVector& From, const FVector& To, float Speed);
 	void HandleMissile(const FVector& From);
+	void HandleSquadMissile(const FVector& From, APlaneBase* Prey);
 	void HandleRadio(FName Line);
 	void HandlePickup(bool bLeft);
 
@@ -144,12 +145,14 @@ private:
 	UFUNCTION(NetMulticast, Reliable) void SendTank(const FNetTank& Tank);
 	UFUNCTION(NetMulticast, Reliable) void SendRocket(FVector_NetQuantize From, FVector_NetQuantize To, float Speed);
 	UFUNCTION(NetMulticast, Reliable) void SendMissile(FVector_NetQuantize From, APlaneBase* Prey, FVector_NetQuantize PreyAt);
+	UFUNCTION(NetMulticast, Reliable) void SendSquadMissile(FVector_NetQuantize From, APlaneBase* Prey, FVector_NetQuantize PreyAt);
 	UFUNCTION(NetMulticast, Reliable) void SendRadio(FName Line);
 	UFUNCTION(NetMulticast, Reliable) void SendPickup(bool bLeft);
 	UFUNCTION() void OnRep_Houses() { bHousesChanged = true; }
 
 	UPROPERTY(Replicated) FName PlaceId;
 	UPROPERTY(Replicated) bool bNight = true;
+	UPROPERTY(Replicated) bool bZombies = false;
 	UPROPERTY(Replicated) FNetMission Mission;
 	/** Every house that is not whole, so that somebody who comes late sees them too. */
 	UPROPERTY(ReplicatedUsing = OnRep_Houses) TArray<FNetHouse> Houses;
@@ -158,6 +161,8 @@ private:
 	TMap<int32, int32> HouseSlots;
 	FNetCrowd Waiting;
 	float SendIn = 0.f;
+	/** Guest: the host's own town is still on its way. */
+	bool bWaitsForPlace = false;
 	bool bHousesChanged = false;
 	bool bHousesKnown = false;
 

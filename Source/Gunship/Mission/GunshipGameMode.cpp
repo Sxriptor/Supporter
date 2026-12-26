@@ -14,6 +14,7 @@
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
 #include "Shared/WorldSetup.h"
+#include "World/PlaceFinder.h"
 #include "UI/SettingsStore.h"
 
 namespace GameModeLocal
@@ -41,6 +42,10 @@ namespace GameModeLocal
 		if (FParse::Param(Line, TEXT("Night")))
 		{
 			Settings.bNight = true;
+		}
+		if (FParse::Param(Line, TEXT("Zombies")))
+		{
+			Settings.bZombies = true;
 		}
 		if (FParse::Param(Line, TEXT("AutoStart")))
 		{
@@ -110,17 +115,40 @@ void AGunshipGameMode::StartPlay()
 			}
 		}), RestartAfter, false);
 	}
+	static bool bAddressDone = false;
+	FString Address;
+	if (!bAddressDone && FParse::Value(FCommandLine::Get(), TEXT("-Address="), Address))
+	{
+		// For tests: what the player does in the menu, then a mission there
+		bAddressDone = true;
+		if (UPlaceFinder* Finder = UPlaceFinder::Get(this))
+		{
+			Finder->OnFound.AddWeakLambda(this, [this](FName Id)
+			{
+				UGunshipSettings* Mine = UGunshipSettings::Get(this);
+				UOnlineGame* Online = UOnlineGame::Get(this);
+				if (Mine && Online)
+				{
+					Mine->PlaceId = Id;
+					Mine->bStartMission = true;
+					FParse::Param(FCommandLine::Get(), TEXT("AddressHost")) ? Online->Host() : Online->Leave();
+				}
+			});
+			Finder->Find(Address);
+		}
+	}
 	bMission = Settings->bStartMission;
 	Settings->bStartMission = false;
-	Hub->bNight = Settings->bNight;
-	UE_LOG(LogGunship, Log, TEXT("Place %s, %s, difficulty %d, %s"), *Settings->PlaceId.ToString(), Settings->bNight ? TEXT("night") : TEXT("day"), Settings->Difficulty, bMission ? TEXT("mission") : TEXT("menu"));
+	Hub->bZombies = bMission && Settings->bZombies;
+	Hub->bNight = Hub->bZombies || Settings->bNight;
+	UE_LOG(LogGunship, Log, TEXT("Place %s, %s, difficulty %d, %s"), *Settings->PlaceId.ToString(), Hub->bNight ? TEXT("night") : TEXT("day"), Settings->Difficulty, bMission ? TEXT("mission") : TEXT("menu"));
 
 	Hub->OnPlaceReady.AddUObject(this, &AGunshipGameMode::OnPlaceReady);
 	if (GetNetMode() != NM_Standalone)
 	{
 		if (ANetLink* Link = GetWorld()->SpawnActor<ANetLink>())
 		{
-			Link->Setup(Settings->PlaceId, Settings->bNight);
+			Link->Setup(Settings->PlaceId, Hub->bNight, Hub->bZombies);
 		}
 	}
 	bPlaceReady = !WorldSetup::MakeWorld(*GetWorld(), Settings->PlaceId);

@@ -25,6 +25,10 @@ AActor* WorldSetup::SpawnByName(UWorld& World, const TCHAR* Name)
 bool WorldSetup::MakeWorld(UWorld& World, FName PlaceId)
 {
 	UGunshipHub* Hub = World.GetSubsystem<UGunshipHub>();
+	if (Hub)
+	{
+		Hub->PlaceId = PlaceId;
+	}
 	APlaceBase* Place = Cast<APlaceBase>(SpawnByName(World, TEXT("PlaceWorld")));
 	if (Place)
 	{

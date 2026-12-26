@@ -19,7 +19,7 @@ struct FAirCommand
 	/** Degrees in this frame, for a helicopter flown by a player. */
 	float Bank = 0;
 	bool bBoost = false, bSeek = false;
-	bool bFire = false, bRocket = false, bFlare = false, bView = false, bNight = false;
+	bool bFire = false, bRocket = false, bFlare = false, bView = false;
 	FVector Aim = FVector::ZeroVector;
 };
 

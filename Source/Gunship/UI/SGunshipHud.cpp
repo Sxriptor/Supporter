@@ -9,6 +9,7 @@
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
 #include "UI/SensorPaint.h"
+#include "World/PlaceFinder.h"
 
 namespace HudLocal
 {
@@ -160,6 +161,11 @@ int32 SGunshipHud::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeom
 		if (Hub->Phase == EMissionPhase::Briefing)
 		{
 			Pen.Text(Pen.Size.X * 0.5f, Pen.Size.Y * 0.5f + 90.f, TEXT("GUNS LOCKED"), FSensorPaint::Mono(14.f, 160), 0.5f, HudLocal::Ink);
+			Pen.Text(Pen.Size.X * 0.5f, Pen.Size.Y * 0.5f - 250.f, PlaceFiles::GetOperation(Hub->PlaceId), FSensorPaint::Mono(22.f, 200), 0.5f, HudLocal::Ink);
+			if (Hub->Place)
+			{
+				Pen.Text(Pen.Size.X * 0.5f, Pen.Size.Y * 0.5f - 212.f, Hub->Place->GetPlaceName().ToString().ToUpper(), FSensorPaint::Mono(13.f, 120), 0.5f, HudLocal::Ink);
+			}
 		}
 	}
 	Pen.Up();
@@ -180,10 +186,16 @@ void SGunshipHud::DrawLoading(FSensorPaint& Pen) const
 	Pen.Corners(X - 250.f, Y - 150.f, 500.f, 300.f, 46.f, 2.f, Ink);
 	Pen.Text(X, Y - 60.f, TEXT("ACQUIRING PICTURE"), FSensorPaint::Mono(20.f, 200), 0.5f, Ink);
 
-	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
-	if (Settings)
+	const UPlaceFinder* Finder = UPlaceFinder::Get(Player.Get());
+	const UGunshipHub* Here = UGunshipHub::Get(Player.Get());
+	if (Finder && Finder->GetPercent() > 0)
 	{
-		Pen.Text(X, Y - 14.f, Settings->PlaceId.ToString().Replace(TEXT("_"), TEXT(" ")).ToUpper(), FSensorPaint::Mono(12.f, 150), 0.5f, Dim);
+		Pen.Text(X, Y - 14.f, FString::Printf(TEXT("THE HOST SENDS THE TOWN: %d%%"), Finder->GetPercent()), FSensorPaint::Mono(12.f, 150), 0.5f, Dim);
+	}
+	else if (Here && !Here->PlaceId.IsNone())
+	{
+		const FString Name = PlaceFiles::IsMine(Here->PlaceId) ? PlaceFiles::GetOperation(Here->PlaceId) : Here->PlaceId.ToString().Replace(TEXT("_"), TEXT(" ")).ToUpper();
+		Pen.Text(X, Y - 14.f, Name, FSensorPaint::Mono(12.f, 150), 0.5f, Dim);
 	}
 	// Nobody knows how far it is, so the bar only runs
 	const int32 Lit = FMath::FloorToInt32(Time * 14.0) % 26;

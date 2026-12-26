@@ -179,7 +179,13 @@ void SGroundHud::DrawCross(FPen& Pen, const FGroundView& View) const
 	{
 		// The dot in the sight
 		const FLinearColor Dot(1.f, 0.08f, 0.04f, 0.95f);
-		Pen.Box(Middle.X - 2.5f, Middle.Y - 2.5f, 5.f, 5.f, Dot);
+		Pen.Box(Middle.X - 1.5f, Middle.Y - 1.5f, 3.f, 3.f, Dot);
+		if (View.RoundsFull == 30)
+		{
+			for (float Side : {-1.f, 1.f})
+				Pen.Box(Middle.X + Side * 15.f - 4.f, Middle.Y - 1.f, 8.f, 2.f, Dot);
+			Pen.Box(Middle.X - 1.f, Middle.Y + 11.f, 2.f, 8.f, Dot);
+		}
 	}
 	else if (View.Reload < 0.f)
 	{
@@ -209,7 +215,8 @@ void SGroundHud::DrawRifle(FPen& Pen, const FGroundView& View) const
 {
 	using namespace GroundHudLocal;
 	const float Right = Pen.Size.X - Edge, Bottom = Pen.Size.Y - Edge;
-	const bool bLow = View.Rounds <= 8;
+	const bool bLow = View.Rounds <= View.RoundsFull / 4;
+	Pen.Text(Right, Bottom - 108.f, View.RoundsFull == 15 ? TEXT("PISTOL   [Q] RIFLE") : TEXT("RIFLE   [Q] PISTOL"), Font(TEXT("Bold"), 12.f), 1.f, Dim);
 	if (View.Reload >= 0.f)
 	{
 		Pen.Text(Right, Bottom - 48.f, TEXT("RELOADING"), Font(TEXT("Bold"), 18.f, 60), 1.f, Ink);

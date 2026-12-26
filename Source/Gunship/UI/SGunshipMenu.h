@@ -16,6 +16,8 @@ enum class EMenuPage : uint8
 	End,
 	/** Host or join. */
 	Online,
+	/** A town of the player's own address. */
+	Address,
 	/** Waits for an answer. */
 	Joining
 };
@@ -104,6 +106,9 @@ private:
 	void DrawPlaceCard(FSensorPaint& Pen) const;
 	void DrawResult(FSensorPaint& Pen) const;
 	void DrawOnline(FSensorPaint& Pen) const;
+	void DrawAddress(FSensorPaint& Pen) const;
+	void FindAddress();
+	void HandleFound(FName Id);
 	void Join();
 
 	TWeakObjectPtr<APlayerController> Player;
@@ -111,6 +116,9 @@ private:
 	EMenuPage Page = EMenuPage::Main;
 	/** Where "back" goes. */
 	EMenuPage Root = EMenuPage::Main;
+	TStrongObjectPtr<class UTexture2D> FlightLine;
+	FSlateBrush BaseBrush;
+	int32 NextPlace = INDEX_NONE;
 	TArray<FRow> Rows;
 	TArray<FPlace> Places;
 	int32 Picked = 0;

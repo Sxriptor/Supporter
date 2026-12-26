@@ -137,12 +137,50 @@ namespace UnitModels
 		return FName(*FString::Printf(TEXT("Unit_%s_%d_%d_%d"), Part, A, B, C));
 	}
 
+	UStaticMesh* Infected(int32 Look, bool bArms)
+	{
+		return LowPoly::GetMesh(MeshName(TEXT("Infected"), int32(bArms), Look % 2), [&](FLowPoly& M)
+		{
+			M.At = BigMan(FVector::ZeroVector);
+			const FLinearColor Skin(0.32f, 0.43f, 0.21f), Rust(0.24f, 0.035f, 0.016f);
+			const FLinearColor Cloth = Look % 2 ? Rust : FLinearColor(0.13f, 0.095f, 0.06f);
+			if (!bArms)
+			{
+				M.AddNoodle({FVector(0,0,81), FVector(2,0,106), FVector(10,0,128)}, {16.,15.,21.}, Cloth, 12);
+				M.AddEgg(FVector(19,0,147), FVector(17,18,21), Skin, FRotator(-18,0,10));
+				M.AddEgg(FVector(34,0,137), FVector(4,10,6), GunMetal);
+				for (int32 Tooth = -1; Tooth <= 1; ++Tooth)
+					M.AddBox(FVector(38,Tooth*5,140), FVector(2,3,4), FLinearColor::White);
+				for (double Side : {-1.,1.})
+				{
+					M.AddEgg(FVector(33,Side*8,152), FVector(6), GunMetal);
+					M.AddEgg(FVector(38,Side*8,152), FVector(3), FLinearColor(1.f,0.52f,0.06f));
+				}
+				return;
+			}
+			for (double Side : {-1.,1.})
+			{
+				const FVector Wrist(72, Side*22, Side*10);
+				M.AddBar(FVector(6,Side*13,0), FVector(40,Side*25,-6), 10,7,Cloth);
+				M.AddBar(FVector(40,Side*25,-6), Wrist, 7,5,Skin);
+				M.AddEgg(Wrist, FVector(9,6,6), Skin);
+				for (int32 Finger = -1; Finger <= 1; ++Finger)
+					M.AddBar(Wrist + FVector(5,Finger*4,0), Wrist + FVector(16,Finger*6,-5), 2,1,Skin);
+			}
+		});
+	}
+
 	UStaticMesh* Torso(ETeam Team, int32 Look)
 	{
 		return LowPoly::GetMesh(MeshName(TEXT("Torso"), static_cast<int32>(Team), Look % 3), [&](FLowPoly& M)
 		{
 			M.At = BigMan(FVector::ZeroVector);
 			AddTorso(M, GetManPaint(Team, Look), Team, Look % 3);
+			if (Team == ETeam::Friendly)
+			{
+				M.AddBox(FVector(22,0,166), FVector(10,18,9), GunMetal);
+				M.AddBar(FVector(26,0,166), FVector(29,0,166), 4,4,FLinearColor::White,12);
+			}
 		});
 	}
 

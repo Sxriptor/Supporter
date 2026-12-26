@@ -62,6 +62,7 @@ Voices: ElevenLabs library voices, one recording for each line in Tools/Sound/Vo
 | miss | 3 | Off the mark. |
 | miss | 4 | No joy on that one. |
 | reload_105 | 4 | Stand by on the big gun. |
+| air_jet | 2 | I can't hit that jet from here. Badger, he's yours. |
 
 ## PILOT
 | Id | Take | Words |
@@ -81,6 +82,7 @@ Voices: ElevenLabs library voices, one recording for each line in Tools/Sound/Vo
 | plane_hit | 5 | Felt that one! |
 | missile_defeated | 5 | Lost him. We're clear. |
 | missile_defeated | 6 | Went right past us. |
+| air_jet | 1 | Enemy jet, right at our height. Our guns can't reach him. |
 
 ## RADIO OPERATOR
 | Id | Take | Words |
@@ -106,6 +108,7 @@ Voices: ElevenLabs library voices, one recording for each line in Tools/Sound/Vo
 | squad_contact | 3 | Badger's calling for support! |
 | squad_contact | 4 | They're taking rounds down there! |
 | squad_pinned | 3 | Badger can't get out of cover. |
+| air_helicopter | 1 | Enemy helicopter, heading for Badger! |
 
 ## AIRCRAFT
 | Id | Take | Words |
@@ -134,6 +137,9 @@ Voices: ElevenLabs library voices, one recording for each line in Tools/Sound/Vo
 | squad_aboard | 3 | We're aboard! Get us up! |
 | squad_thanks | 3 | Nightjar, you just saved my people. |
 | squad_thanks | 4 | That was close. Thanks for sticking with us. |
+| air_helicopter | 2 | Helicopter! Get that launcher on him! |
+| squad_air_aim | 1 | We see him. Launcher up! |
+| squad_air_clear | 1 | Nightjar, sky's clear. We took him out. |
 
 ## BADGER TWO
 | Id | Take | Words |
@@ -149,6 +155,8 @@ Voices: ElevenLabs library voices, one recording for each line in Tools/Sound/Vo
 | squad_man_down | 4 | We lost somebody! |
 | squad_man_down | 5 | Nightjar, we've got a man down! |
 | squad_thanks | 5 | Oh, I felt that one. Thanks, Nightjar. |
+| squad_air_fire | 1 | Missile away! Come on, come on! |
+| squad_air_kill | 1 | Got him! He's going down! |
 
 ## FERRY ONE
 | Id | Take | Words |

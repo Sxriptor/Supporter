@@ -87,7 +87,7 @@ AUnitBase* FEnemyVoices::FindMan(const UGunshipHub& Hub, const FVector& Near, fl
 bool FEnemyVoices::Shout(AActor& Owner, const UGunshipHub& Hub, const AUnitBase& Man, std::initializer_list<const TCHAR*> Topics, double Time, double Quiet)
 {
 	FVector Ear;
-	if (Time < NextAny || !EnemyVoicesPrivate::FindEar(Owner, Ear) || FVector::Dist(Ear, Man.GetActorLocation()) > EnemyVoicesPrivate::Earshot)
+	if (Hub.bZombies || Time < NextAny || !EnemyVoicesPrivate::FindEar(Owner, Ear) || FVector::Dist(Ear, Man.GetActorLocation()) > EnemyVoicesPrivate::Earshot)
 	{
 		return false;
 	}
