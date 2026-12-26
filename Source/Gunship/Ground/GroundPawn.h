@@ -56,6 +56,8 @@ class AGroundPawn : public ACharacter
 
 public:
 	AGroundPawn();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	const AUnitBase* HelmetUnit() const { return StandIn.IsValid() ? StandIn.Get() : HelmetLink.Get(); }
 
 	void SetGunner(AGroundGunner* InGunner) { Gunner = InGunner; }
 	/** Goes on as this squad member. */
@@ -139,6 +141,7 @@ private:
 	UPROPERTY() TObjectPtr<AGroundGunner> Gunner;
 
 	TWeakObjectPtr<AUnitBase> StandIn;
+	UPROPERTY(Replicated) TWeakObjectPtr<AUnitBase> HelmetLink;
 	TWeakObjectPtr<AUnitBase> Helicopter;
 	TArray<FPuff> Puffs;
 	int32 NextPuff = 0;

@@ -244,7 +244,7 @@ void AGroundUnit::TakeBlast(const FBlast& Blast)
 	}
 	// A direct hit by the plane goes off in the middle of the box
 	FVector Place = Box->GetComponentLocation();
-	if (Kind == EUnitKind::Technical || Kind == EUnitKind::Truck || Kind == EUnitKind::Armor)
+	if (Kind == EUnitKind::Technical || Kind == EUnitKind::Truck || Kind == EUnitKind::Armor || Kind == EUnitKind::Dinghy)
 	{
 		// From the nearest side: a shell next to the tail of a truck is close to it
 		const FTransform& Frame = Box->GetComponentTransform();

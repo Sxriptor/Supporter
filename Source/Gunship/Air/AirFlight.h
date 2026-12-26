@@ -7,9 +7,11 @@
 
 class AAirFlight;
 class APlayerController;
+class UAudioComponent;
 class UCameraComponent;
 class UGunshipShells;
 class UInstancedStaticMeshComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 class SWidget;
 
@@ -62,6 +64,9 @@ public:
 	/** Flown into something, not shot down. Known at the host. */
 	bool HasCrashed() const { return bCrashed; }
 	bool IsUp() const { return SentHull > 0.f; }
+	/** How much the mouse does, 1 is normal, and whether up is down. Kept between games. */
+	static float GetFeel();
+	static bool IsInverted();
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 	virtual void Tick(float Seconds) override;
@@ -74,6 +79,50 @@ public:
 	virtual float TakeDamage(float Amount, const FDamageEvent&, AController*, AActor*) override;
 
 private:
+	friend class SAirHud;
+
+	//~ The view, in AirCockpit.cpp
+	/** Of the pilot, in the aircraft. */
+	FVector GetEye() const { return bJet ? FVector(200,0,80) : FVector(190,0,50); }
+	void DressCockpit();
+	void MoveCamera(float Dt);
+	void StepSound(float Dt);
+	void StopSound();
+	/** Corners of a screen on the board and of the glass, in the world: left up, right up, right down, left down. */
+	void GetPane(int32 Index, FVector (&Out)[4]) const;
+	void GetGlass(FVector (&Out)[4]) const;
+	/** The hull as others see it. */
+	UPROPERTY() TObjectPtr<UStaticMesh> Skin;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> GripPart;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> HandlePart;
+	UPROPERTY() TObjectPtr<UAudioComponent> EngineSound;
+	UPROPERTY() TObjectPtr<UAudioComponent> WindSound;
+	bool bSoundTried = false;
+	/** Where the pilot looks, apart from ahead. */
+	FRotator HeadTurn = FRotator::ZeroRotator, Peek = FRotator::ZeroRotator;
+	FVector Sway = FVector::ZeroVector;
+	FVector2D Hand = FVector2D::ZeroVector;
+	FQuat Chase = FQuat::Identity;
+	bool bChaseSet = false;
+	float Rumble = 0, Reach = 1700;
+
+	//~ The player's controls
+	/** Of a jet: X rolls, Y pulls, -1 to 1. The mouse moves it and it comes back by itself. */
+	FVector2D Stick = FVector2D::ZeroVector, MouseStick = FVector2D::ZeroVector, KeyStick = FVector2D::ZeroVector;
+	/** Of a helicopter: degrees of pitch and roll the hand asked for that are not flown yet. */
+	FVector2D Owed = FVector2D::ZeroVector;
+	/** Holds place and height. The pilot switches it on, any tilt switches it off. */
+	bool bHover = false;
+	float HoverPush = 0;
+	double GForce = 1;
+	/** Degrees a second a helicopter comes round because it is banked. */
+	double Bended = 0;
+	float AirBrake = 0, Flown = 0;
+	bool bStalled = false, bPullUp = false, bKeysAsked = false;
+	TWeakObjectPtr<AAirFlight> Locked;
+	/** A player's jet: the stick turns it as far and as often as they like. */
+	void FlyStick(const FAirCommand& I, float Dt, FRotator& R, const FVector& At);
+
 	bool bCrashed = false;
 	UPROPERTY() TObjectPtr<UCameraComponent> Lens;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Body;
@@ -136,8 +185,8 @@ private:
 	void Look(float Dt);
 	void Dress();
 	void Caption(const FText& Speaker, const FText& Words, float Seconds);
-	FText Mission() const;
-	FText Spoken() const;
+	FString Mission() const;
+	FString Spoken() const;
 	FString Said;
 	double SaidUntil = 0;
 	/** -Tour: the same moment on every PC, to compare. */
@@ -187,11 +236,9 @@ private:
 	void Camera();
 	void RefreshPilot();
 	bool bLocalSeat = false;
-	FString Bearing;
 	void Step(const FAirCommand& Input, float Dt, UGunshipHub& Hub);
 	FAirCommand Controls(APlayerController& Pilot, float Dt);
 	FAirCommand Auto(UGunshipHub& Hub, float Dt);
-	FText Status() const;
 };
 
 UCLASS()

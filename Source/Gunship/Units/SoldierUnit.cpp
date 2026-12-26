@@ -668,7 +668,16 @@ void ASoldierUnit::Walk(float Dt)
 		const FVector Way = Path[PathAt] - Here;
 		const double Left = Way.Size2D();
 		const double Move = FMath::Min(static_cast<double>(Speed * Dt), Left);
-		Here += Way.GetSafeNormal2D() * Move;
+		const FVector Next = Here + Way.GetSafeNormal2D() * Move;
+		double Water;
+		const APlaceBase* Place = GetForce().FindPlace();
+		if (Place && Place->WaterSurface(Next, Water) && !Place->IsOpen(Next))
+		{
+			DropPath();
+			Speed = 0.f;
+			return;
+		}
+		Here = Next;
 		WantYaw = Way.ToOrientationRotator().Yaw;
 		if (Left - Move < 60.0 && ++PathAt >= Path.Num())
 		{
@@ -698,9 +707,20 @@ void ASoldierUnit::Walk(float Dt)
 			Here = Aside;
 		}
 	}
-	Here.Z = FMath::FInterpTo(Here.Z, GetForce().Ground(Here), static_cast<double>(Dt), 14.0);
+	Here.Z = FMath::Lerp(Here.Z, GetForce().Ground(Here), 1.0 - FMath::Exp(-14.0 * Dt));
 	Yaw = FMath::FixedTurn(Yaw, static_cast<float>(WantYaw), 420.f * Dt);
 	SetActorLocationAndRotation(Here, FRotator(0.0, Yaw, 0.0));
+}
+
+FTransform ASoldierUnit::HelmetPose() const
+{
+	// Follow the animated head, but keep the horizon usable during a dive.
+	const FVector Eye(18, 7, 202);
+	const FVector At = TorsoPart ? TorsoPart->GetComponentTransform().TransformPosition(Eye)
+		: GetActorTransform().TransformPosition(Eye);
+	const double Roll = TorsoPart ? TorsoPart->GetComponentRotation().Roll : 0.;
+	return FTransform(FRotator(AimFor > 0.f ? ArmPitch : -4.f, GetActorRotation().Yaw,
+		FMath::Clamp(Roll * .35, -3., 3.)), At);
 }
 
 void ASoldierUnit::SetBodyPitch(float Pitch, float Sink)

@@ -1,6 +1,8 @@
 #include "Mission/MissionDirector.h"
 
 #include "Air/AirFlight.h"
+#include "Plane/GunshipPawn.h"
+#include "Ground/GroundPawn.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/WorldSettings.h"
@@ -34,7 +36,7 @@ namespace MissionLocal
 
 	static bool IsVehicle(EUnitKind Kind)
 	{
-		return Kind == EUnitKind::Technical || Kind == EUnitKind::Truck || Kind == EUnitKind::Armor;
+		return Kind == EUnitKind::Technical || Kind == EUnitKind::Truck || Kind == EUnitKind::Armor || Kind == EUnitKind::Dinghy;
 	}
 
 	static int32 Worth(EUnitKind Kind)
@@ -43,6 +45,7 @@ namespace MissionLocal
 		{
 		case EUnitKind::Rocketeer: return 150;
 		case EUnitKind::MissileTeam: return 250;
+		case EUnitKind::Dinghy:
 		case EUnitKind::Technical:
 		case EUnitKind::Truck: return 300;
 		case EUnitKind::Armor: return 600;
@@ -341,8 +344,30 @@ void AMissionDirector::StartMission()
 	Hub->MissionTime = 0.f;
 	Hub->EndReason = FText::GetEmpty();
 	PlanRoute();
+	const UGunshipSettings* Picked = UGunshipSettings::Get(this);
+	const int32 Mode = Picked ? Picked->FieldOp : 0;
+	FieldOp = Mode == 3 && Picked && !Picked->bSquad ? EFieldOp::Air : Mode == 1 ? EFieldOp::Scout : Mode == 2 ? EFieldOp::Relay : EFieldOp::Standard;
+	Reports = 0;
 	Middle = Follow = Start;
 	SpawnSquad();
+	if (Hub->Force && Hub->Place && !Hub->bZombies)
+	{
+		// Use a separate random stream so a dry map does not change the mission rolls.
+		FRandomStream Patrol(Random.GetCurrentSeed());
+		bool bLaunched = false;
+		for (int32 Try = 0; Try < 640 && !bLaunched; ++Try)
+		{
+			const FVector Anchor = Try % 2 ? Start : Goals[0];
+			const FVector Candidate = Anchor + FRotator(0, Patrol.FRandRange(-180.f,180.f), 0).Vector() * Patrol.FRandRange(6500.f,22000.f);
+			if (FVector::Dist2D(Candidate,Start)<6500.) continue;
+			if (AUnitBase* Boat = Hub->Force->SpawnUnit(EUnitKind::Dinghy, ETeam::Hostile, Candidate))
+			{
+				bLaunched = true;
+				UE_LOG(LogGunship, Display, TEXT("Patrol dinghy afloat at %s"), *Boat->GetActorLocation().ToString());
+			}
+		}
+		if (!bLaunched) UE_LOG(LogGunship, Log, TEXT("No patrol launch near route"));
+	}
 	SetLeg(ELeg::Briefing);
 	SetTask(TEXT("Find the squad: look for the blinking strobes"), Goals[0]);
 	ForPlanes([this](APlaneBase& Plane)
@@ -551,7 +576,14 @@ void AMissionDirector::Tick(float DeltaSeconds)
 	}
 	else if (Leg == ELeg::Hold)
 	{
-		TickHold();
+		if (FieldOp == EFieldOp::Standard)
+		{
+			TickHold();
+		}
+		else
+		{
+			TickFieldOp(DeltaSeconds);
+		}
 	}
 	else if (Leg == ELeg::Landing)
 	{
@@ -590,6 +622,20 @@ void AMissionDirector::StartMarch(int32 Index)
 	GoalIndex = Index;
 	const bool bLast = Index == Goals.Num() - 1;
 	SetTask(bLast ? TEXT("Cover the squad to the landing zone") + Street(Goals[Index]) : FString::Printf(TEXT("Cover the squad to checkpoint %d of %d%s"), Index + 1, Goals.Num() - 1, *Street(Goals[Index])), Goals[Index]);
+	AirReports.Reset();
+	FieldProgress = FieldSample = 0.f;
+	if (!bLast && FieldOp == EFieldOp::Air)
+	{
+		SetTask(TEXT("Air Ops | reach the marked site"), Goals[Index]);
+	}
+	else if (!bLast && FieldOp == EFieldOp::Scout)
+	{
+		SetTask(TEXT("Scout ahead: aim at marker or move within 12 m"), Goals[Index]);
+	}
+	else if (!bLast && FieldOp == EFieldOp::Relay)
+	{
+		SetTask(TEXT("Escort the radio team to the next relay"), Goals[Index]);
+	}
 	LeftToGoal = FVector::Dist2D(Middle, Goals[Index]);
 	NoProgress = 0.f;
 	TimesStuck = 0;
@@ -604,6 +650,10 @@ void AMissionDirector::TickMarch(float DeltaSeconds)
 	if (!Hub->Force)
 	{
 		return;
+	}
+	if ((FieldOp == EFieldOp::Scout || FieldOp == EFieldOp::Air) && GoalIndex < Goals.Num() - 1)
+	{
+		TickFieldOp(DeltaSeconds);
 	}
 	const double Left = FVector::Dist2D(Middle, Goals[GoalIndex]);
 	if (Left < 1800.0 || LegTime > 240.f)
@@ -640,6 +690,8 @@ void AMissionDirector::TickMarch(float DeltaSeconds)
 		if (TimesStuck == 2 && FindSpot(Middle + (Goals[GoalIndex] - Middle).GetClampedToMaxSize2D(5000.0), 0.f, 4000.f, false, Nearer) && WayLength(Middle, Nearer, Length))
 		{
 			Goals[GoalIndex] = Nearer;
+			AirReports.Reset();
+			FieldProgress = FieldSample = 0.f;
 			LeftToGoal = FVector::Dist2D(Middle, Nearer);
 			GetHub()->ObjectivePlace = Nearer;
 		}
@@ -661,6 +713,8 @@ void AMissionDirector::Arrive()
 		FVector Here;
 		Goals[GoalIndex] = FindSpot(Middle, 0.f, bLast ? 8000.f : 2500.f, false, Here) ? Here : OnGround(Middle);
 		OrderSquad(Goals[GoalIndex]);
+		AirReports.Reset();
+		FieldProgress = FieldSample = 0.f;
 	}
 	SetLeg(bLast ? ELeg::Landing : ELeg::Hold);
 	GatherTick = 0.f;
@@ -671,12 +725,183 @@ void AMissionDirector::Arrive()
 		HelicopterCall = 25.f;
 		NextRefill = 30.f;
 	}
+	else if (FieldOp != EFieldOp::Standard)
+	{
+		FieldSample = 0.f;
+		if (FieldOp == EFieldOp::Relay)
+		{
+			SendAmbient();
+		}
+		TickFieldOp(0.f);
+		return;
+	}
 	else
 	{
 		SetTask(FString::Printf(TEXT("Checkpoint %d of %d: hold off the attack"), GoalIndex + 1, Goals.Num() - 1), Goals[GoalIndex]);
 		Say(TEXT("squad_checkpoint"));
 	}
 	PlanWave(bLast ? MissionLocal::Checkpoints : GoalIndex);
+}
+
+void AMissionDirector::SampleAirSite(const FVector& Site, float Step, int32 Quota)
+{
+	FString Hint = TEXT("Waiting for flight crew");
+	float Best = -1.f;
+	ForPlanes([&](APlaneBase& Plane)
+	{
+		if (!Plane.IsPlayerControlled() || Plane.GetView().Hull <= 0.f) return;
+		const FVector Here = Plane.GetActorLocation();
+		const double Range = FVector::Dist2D(Here, Site);
+		const double Height = Here.Z - Site.Z;
+		FAirReport& R = AirReports.FindOrAdd(TWeakObjectPtr<APlaneBase>(&Plane));
+		FString Action;
+		if (AAirFlight* Flight = Cast<AAirFlight>(&Plane))
+		{
+			if (Flight->bHostile || !Flight->IsUp()) return;
+			if (Flight->IsJet())
+			{
+				// Cross the camera gate, then carry the recording clear of the site.
+				if (Range <= 14000.0 && Height >= 5000.0 && Height <= 22000.0)
+				{
+					R.Work = 0.5f;
+				}
+				if (R.Work >= 0.5f && Range >= 35000.0 && Height >= 25000.0)
+				{
+					R.Work = 1.f;
+				}
+				Action = R.Work > 0.f ? TEXT("Climb 250m+ | exit 350m") : TEXT("Pass 50-220m above site");
+			}
+			else
+			{
+				const bool bStable = R.bLocated && Step > 0.f && FVector::Dist(Here, R.Previous) <= 1000.0 * Step;
+				if (Step > 0.f)
+				{
+					R.Previous = Here;
+					R.bLocated = true;
+					if (Range <= 4000.0 && Height >= 1500.0 && Height <= 6500.0 && bStable)
+					{
+						R.Work += Step / 6.f;
+					}
+					else
+					{
+						R.Work = FMath::Max(0.f, R.Work - Step / 12.f);
+					}
+				}
+				Action = TEXT("Winch | hover 15-65m");
+			}
+		}
+		else if (Cast<AGunshipPawn>(&Plane))
+		{
+			const FSensorView View = Plane.GetView();
+			const bool bThermal = View.Vision == EVision::WhiteHot || View.Vision == EVision::BlackHot;
+			if (FVector::Dist(View.Aim, Site) <= 2000.0)
+			{
+				if (R.Work < 0.5f && bThermal) R.Work = FMath::Min(0.5f, R.Work + Step / 4.f);
+				else if (R.Work >= 0.5f && !bThermal) R.Work += Step / 4.f;
+			}
+			Action = R.Work < 0.5f ? TEXT("Thermal | aim at site") : TEXT("Confirm in TV or NVG");
+		}
+		else return;
+		if (R.Work > Best)
+		{
+			Best = R.Work;
+			Hint = Action;
+		}
+	});
+	FieldProgress = FMath::Max(0.f, Best);
+	const FString Clock = Leg == ELeg::March ? FString() : FString::Printf(TEXT(" %ds"), FMath::Max(0, FMath::CeilToInt(90.f - LegTime)));
+	SetTask(FString::Printf(TEXT("Air %d/%d%s | %s"), Reports, Quota, *Clock,
+		FieldProgress >= 1.f ? TEXT("Secured | cover approach") :
+		*FString::Printf(TEXT("%s %d%%"), *Hint, FMath::Max(0, FMath::FloorToInt(Best * 100.f)))), Site);
+}
+
+void AMissionDirector::TickFieldOp(float DeltaSeconds)
+{
+	FieldSample += DeltaSeconds;
+	if (DeltaSeconds > 0.f && FieldSample < 0.2f)
+	{
+		return;
+	}
+	const float Step = FMath::Min(FieldSample, 0.4f);
+	FieldSample = 0.f;
+	const FVector Site = Goals[GoalIndex];
+	const int32 Quota = FMath::Min(2, Goals.Num() - 1);
+	const bool bScout = FieldOp == EFieldOp::Scout;
+	const bool bAir = FieldOp == EFieldOp::Air;
+	const float Required = bAir ? 1.f : bScout ? 4.f : 20.f;
+	if (bAir)
+	{
+		if (FieldProgress < Required) SampleAirSite(Site, Step, Quota);
+		if (Leg == ELeg::March || (FieldProgress < Required && LegTime < 90.f)) return;
+	}
+	else if (bScout)
+	{
+		bool bGround = false;
+		bool bWatching = false;
+		for (TActorIterator<AGroundPawn> It(GetWorld()); It; ++It)
+		{
+			if (It->IsPlayerControlled())
+			{
+				bGround = true;
+				bWatching |= !It->GetView().bDown && FVector::Dist2D(It->GetActorLocation(), Site) <= 1200.0;
+			}
+		}
+		ForPlanes([&](APlaneBase& Plane)
+		{
+			if (!bGround || Plane.IsPlayerControlled())
+			{
+				bWatching |= FVector::Dist(Plane.GetView().Aim, Site) <= 1800.0;
+			}
+		});
+		if (bWatching)
+		{
+			FieldProgress += Step;
+		}
+		if (Leg == ELeg::March || (FieldProgress < Required && LegTime < 25.f))
+		{
+			const FString Clock = Leg == ELeg::March ? FString() : FString::Printf(TEXT(" %ds"), FMath::CeilToInt(25.f - LegTime));
+			SetTask(FString::Printf(TEXT("Recon %d/%d%s | aim or enter 12 m | %d%%"), Reports, Quota, *Clock,
+				FMath::Min(100, FMath::FloorToInt(100.f * FieldProgress / Required))), Site);
+			if (FieldProgress >= Required)
+			{
+				SetTask(TEXT("Site mapped | cover squad approach"), Site);
+			}
+			return;
+		}
+	}
+	else
+	{
+		const bool bBlocked = CountNear(4500.f) > 0;
+		if (!bBlocked)
+		{
+			FieldProgress += Step;
+		}
+		if (FieldProgress < Required && LegTime < 60.f)
+		{
+			SetTask(FString::Printf(TEXT("Relay %d/%d %ds | %d%% | %s"), Reports, Quota, FMath::CeilToInt(60.f - LegTime),
+				FMath::FloorToInt(100.f * FieldProgress / Required),
+				bBlocked ? TEXT("clear squad radius 45 m") : TEXT("transmitting")), Site);
+			return;
+		}
+	}
+
+	if (FieldProgress >= Required)
+	{
+		++Reports;
+		GetHub()->Score += bAir ? 500 : bScout ? 300 : 450;
+	}
+	if (Reports >= Quota)
+	{
+		StartMarch(Goals.Num() - 1);
+	}
+	else if (Reports + Goals.Num() - GoalIndex - 2 >= Quota)
+	{
+		StartMarch(GoalIndex + 1);
+	}
+	else
+	{
+		Lose(bAir ? TEXT("Air survey incomplete") : bScout ? TEXT("Insufficient reconnaissance") : TEXT("Relay network offline"), TEXT("mission_lost"));
+	}
 }
 
 void AMissionDirector::TickHold()

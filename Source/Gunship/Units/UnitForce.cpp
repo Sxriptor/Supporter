@@ -19,6 +19,7 @@
 #include "Units/SoldierUnit.h"
 #include "Units/UnitModels.h"
 #include "Units/VehicleUnit.h"
+#include "Units/DinghyUnit.h"
 
 namespace UnitForceLimits
 {
@@ -222,6 +223,14 @@ AGroundUnit* AUnitForce::Spawn(UClass* Class, EUnitKind Kind, ETeam Team, const 
 
 AUnitBase* AUnitForce::SpawnUnit(EUnitKind Kind, ETeam Team, const FVector& Where)
 {
+	if (Kind == EUnitKind::Dinghy)
+	{
+		const APlaceBase* Place = FindPlace();
+		if (Team != ETeam::Hostile || !Place || !HasRoom(Team) || !GetHub() || GetHub()->bZombies) return nullptr;
+		double Z;
+		if (!ADinghyUnit::CanFloat(*Place,Where,(-Where).Rotation().Yaw,Z)) return nullptr;
+		return Spawn(ADinghyUnit::StaticClass(), Kind, Team, FVector(Where.X,Where.Y,Z));
+	}
 	if (Team == ETeam::Hostile && GetHub() && GetHub()->bZombies) Kind = EUnitKind::Rifleman;
 	if (Kind == EUnitKind::Helicopter)
 	{

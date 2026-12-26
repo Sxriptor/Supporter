@@ -47,6 +47,7 @@ namespace GameModeLocal
 		{
 			Settings.bZombies = true;
 		}
+		FParse::Value(Line, TEXT("-FieldOp="), Settings.FieldOp);
 		if (FParse::Param(Line, TEXT("AutoStart")))
 		{
 			Settings.bStartMission = true;

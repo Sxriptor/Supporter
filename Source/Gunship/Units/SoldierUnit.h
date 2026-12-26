@@ -31,6 +31,7 @@ public:
 	void StopBoarding() { bBoarding = false; }
 	/** In the helicopter: alive, but out of sight and out of reach. */
 	void SetAboard();
+	FTransform HelmetPose() const;
 	bool IsAboard() const { return bAboard; }
 	/** One of the squad stops, aims and sends a missile after an enemy aircraft. */
 	bool CanTakeLauncher() const { return AimFor <= 0.f && DiveFor <= 0.f && !bBoarding; }

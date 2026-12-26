@@ -26,6 +26,7 @@
 #include "Shared/GunshipSettings.h"
 #include "Shared/LowPoly.h"
 #include "UnrealClient.h"
+#include "Net/UnrealNetwork.h"
 
 namespace GroundPawnLocal
 {
@@ -145,6 +146,12 @@ AGroundPawn::AGroundPawn()
 	Puffs.SetNum(PuffParts.Num());
 }
 
+void AGroundPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AGroundPawn, HelmetLink);
+}
+
 void AGroundPawn::BeginPlay()
 {
 	Super::BeginPlay();
@@ -212,6 +219,7 @@ void AGroundPawn::Become(AUnitBase* Unit)
 	// The body stays hidden until now: the camera was lying in it
 	ShowStandIn(true);
 	StandIn = Unit;
+	if (HasAuthority()) HelmetLink = Unit;
 	ShowStandIn(false);
 	bDown = false;
 	DownFor = 0.f;
@@ -463,20 +471,42 @@ void AGroundPawn::ReadKeys()
 void AGroundPawn::Walk(float Dt)
 {
 	UCharacterMovementComponent* Legs = GetCharacterMovement();
-	const bool bRun = bWishSprint && !bWishAim && !bWishFire && ReloadLeft <= 0.f && !IsCrouched() && !WishMove.IsNearlyZero();
-	Sprint = FMath::FInterpConstantTo(Sprint, bRun ? 1.f : 0.f, Dt, 5.f);
-	Legs->MaxWalkSpeed = bRun ? GroundPawnLocal::SprintSpeed : bWishAim ? GroundPawnLocal::AimSpeed : GroundPawnLocal::WalkSpeed;
+	const UGunshipHub* Hub = UGunshipHub::Get(this);
+	double Surface = 0.;
+	const FVector Feet = GetFeet();
+	const bool bWading = Hub && Hub->Place && Hub->Place->WaterSurface(Feet,Surface) && Feet.Z < Surface + 35.;
+	// Imported seas have a bed. Drape-only rivers have no depth data and stay walkable at a wade.
+	const bool bDeep = bWading && Surface - Hub->Place->GroundZ(Feet.X, Feet.Y) > 95.;
+	if (bDeep && CanAct() && Feet.Z < Surface - 65.)
+	{
+		UnCrouch();
+		if (!Legs->IsFlying()) Legs->SetMovementMode(MOVE_Flying);
+		Legs->MaxFlySpeed = 180.f;
+		Legs->BrakingDecelerationFlying = 500.f;
+		Legs->Velocity.Z = FMath::Clamp((Surface - 95. - Feet.Z) * 5., -115., 140.);
+	}
+	else if (Legs->IsFlying())
+	{
+		Legs->SetMovementMode(MOVE_Falling);
+	}
+	const bool bRun = !bWading && bWishSprint && !bWishAim && !bWishFire && ReloadLeft <= 0.f && !IsCrouched() && WishMove.X > 0.0 && Legs->IsMovingOnGround();
+	const float Pace = FMath::Clamp(float(GetVelocity().Size2D()) / GroundPawnLocal::SprintSpeed, 0.f, 1.f);
+	Sprint = FMath::FInterpConstantTo(Sprint, bRun ? Pace : 0.f, Dt, 5.f);
+	Legs->MaxWalkSpeedCrouched = bWading ? 115.f : 190.f;
+	Legs->MaxWalkSpeed = bWading ? 160.f : bRun ? GroundPawnLocal::SprintSpeed : bWishAim ? GroundPawnLocal::AimSpeed : GroundPawnLocal::WalkSpeed;
 	if (!WishMove.IsNearlyZero())
 	{
 		const FRotator Heading(0.0, GetControlRotation().Yaw, 0.0);
-		AddMovementInput(Heading.RotateVector(FVector(WishMove.X, WishMove.Y, 0.0)).GetSafeNormal());
+		const float Scale = WishMove.X < 0.0 ? .74f : WishMove.X == 0.0 ? .86f : 1.f;
+		const FVector HeadingInput = Heading.RotateVector(FVector(WishMove.X, WishMove.Y, 0.0)).GetSafeNormal();
+		AddMovementInput(HeadingInput, Scale);
 	}
 	const float Speed = static_cast<float>(GetVelocity().Size2D());
 	if (Legs->IsMovingOnGround() && Speed > 60.f)
 	{
 		const float Old = Stride;
 		// Longer steps when running
-		Stride += Speed * Dt / (bRun ? 125.f : 88.f);
+		Stride += Speed * Dt / FMath::Lerp(IsCrouched() ? 68.f : 96.f, 145.f, Sprint);
 		if (FMath::FloorToInt32(Stride) != FMath::FloorToInt32(Old))
 		{
 			Sounds.Play(this, EGroundSound::Step, IsCrouched() ? 0.25f : bRun ? 0.9f : 0.55f, FMath::FRandRange(0.85f, 1.15f));
@@ -675,7 +705,7 @@ void AGroundPawn::MoveView(float Dt)
 
 	const float WantEyes = bDown ? 32.f : IsCrouched() ? GroundPawnLocal::CrouchedEyes : GroundPawnLocal::StandingEyes;
 	EyeHeight = FMath::FInterpTo(EyeHeight, WantEyes, Dt, bDown ? 5.f : 11.f);
-	const float Moving = CanAct() ? FMath::Clamp(static_cast<float>(GetVelocity().Size2D()) / 640.f, 0.f, 1.f) : 0.f;
+	const float Moving = CanAct() && GetCharacterMovement()->IsMovingOnGround() ? FMath::Clamp(static_cast<float>(GetVelocity().Size2D()) / 640.f, 0.f, 1.f) : 0.f;
 	const float Beat = Stride * UE_PI;
 	const float Bob = FMath::Abs(FMath::Sin(Beat)) * 3.2f * Moving * (1.f - 0.7f * Aim);
 	Camera->SetRelativeLocation(FVector(0.0, 0.0, EyeHeight + Bob - GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));

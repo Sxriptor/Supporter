@@ -35,6 +35,7 @@ namespace HudLocal
 		{
 		case EUnitKind::Rocketeer: return TEXT("ROCKET TEAM");
 		case EUnitKind::MissileTeam: return TEXT("MISSILE TEAM");
+		case EUnitKind::Dinghy: return TEXT("PATROL BOAT");
 		case EUnitKind::Technical: return TEXT("GUN TRUCK");
 		case EUnitKind::Truck: return TEXT("TRUCK");
 		case EUnitKind::Armor: return TEXT("ARMOR");

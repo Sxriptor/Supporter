@@ -16,16 +16,38 @@
 #include "Misc/Parse.h"
 #include "Mission/GunshipPlayerController.h"
 #include "Components/InstancedStaticMeshComponent.h"
-#include "Styling/CoreStyle.h"
-#include "Widgets/SOverlay.h"
-#include "Widgets/Text/STextBlock.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Air/SAirHud.h"
 
 namespace AirLocal
 {
 	static TAutoConsoleVariable<int32> Role(TEXT("Gunship.Air"), 0, TEXT("0 original, 1 helicopter, 2 jet"));
 	static TAutoConsoleVariable<int32> Escort(TEXT("Gunship.Wingman"),0,TEXT("0 solo, 1 helicopter, 2 jet"));
 	static bool Flag(const TCHAR* Name) { return FParse::Param(FCommandLine::Get(), Name); }
+
+	static const TCHAR* const Section = TEXT("Gunship.Air");
+	static float Feel = 1.f;
+	static bool bInverted = false;
+	static void LoadFeel()
+	{
+		static bool bLoaded = false;
+		if (bLoaded || !GConfig) return;
+		bLoaded = true;
+		GConfig->GetFloat(Section,TEXT("MouseFeel"),Feel,GGameUserSettingsIni);
+		GConfig->GetBool(Section,TEXT("MouseInverted"),bInverted,GGameUserSettingsIni);
+		Feel = FMath::IsFinite(Feel) ? FMath::Clamp(Feel,.2f,4.f) : 1.f;
+	}
+	static void SaveFeel()
+	{
+		if (!GConfig) return;
+		GConfig->SetFloat(Section,TEXT("MouseFeel"),Feel,GGameUserSettingsIni);
+		GConfig->SetBool(Section,TEXT("MouseInverted"),bInverted,GGameUserSettingsIni);
+		GConfig->Flush(false,GGameUserSettingsIni);
+	}
 }
+
+float AAirFlight::GetFeel() { AirLocal::LoadFeel(); return AirLocal::Feel; }
+bool AAirFlight::IsInverted() { AirLocal::LoadFeel(); return AirLocal::bInverted; }
 
 void UAirSession::OnWorldBeginPlay(UWorld& World)
 {
@@ -129,12 +151,13 @@ AAirFlight::AAirFlight()
 	Panel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Dash"));
 	Sparks = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Flares"));
 	Beacon = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Recognition"));
-	for (UStaticMeshComponent* Part : {Beacon.Get(),Body.Get(),Motor.Get(),Blades.Get(),Panel.Get(),Sparks.Get()})
+	GripPart = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Stick"));
+	HandlePart = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Lever"));
+	for (UStaticMeshComponent* Part : {Beacon.Get(),Body.Get(),Motor.Get(),Blades.Get(),Panel.Get(),Sparks.Get(),GripPart.Get(),HandlePart.Get()})
 	{
 		Part->SetupAttachment(Box);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
-	Panel->SetupAttachment(Lens);
 	// Not attached: rockets live in the world
 	RocketGlow = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Rockets"));
 	RocketGlow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -178,17 +201,6 @@ void AAirFlight::Model()
 	{
 		for (int S : {-1,1}) M.AddBar({-270,61.*S,86},{-40,61.*S,86},29,46,{.19f,.15f,.12f});
 	}));
-	Panel->SetStaticMesh(LowPoly::GetMesh(TEXT("AirPanel"), [](FLowPoly& M)
-	{
-		const FLinearColor Dark(.024f,.032f,.04f), Mint(.12f,.9f,.62f,.25f);
-		M.AddBox({85,0,-47},{20,185,29},Dark);
-		for (int S : {-1,1})
-		{
-			M.AddBar({76,60.*S,-38},{70,42.*S,44},2,3,Dark);
-			M.AddBox({74,30.*S,-37},{1,25,8},{.02f,.14f,.12f});
-			for (int I=0; I<6; ++I) M.AddBox({73,30.*S+I*3-8,-36},{1,1,3},Mint);
-		}
-	}));
 	Sparks->SetStaticMesh(LowPoly::GetMesh(TEXT("AirStars"), [](FLowPoly& M)
 	{
 		for (int S : {-1,1}) for (int I=1; I<=5; ++I)
@@ -208,6 +220,7 @@ void AAirFlight::Dress()
 {
 	Model();
 	if (bJet) JetModel();
+	DressCockpit();
 	Heat::Set(Motor,.95f);
 	RocketGlow->SetStaticMesh(LowPoly::GetMesh(TEXT("AirRocket"),[](FLowPoly& M)
 	{
@@ -256,6 +269,13 @@ void AAirFlight::RefreshPilot()
 	}
 	Camera();
 	if (!bLocalSeat) return;
+	if (bJet && Motion.Size()<8000)
+	{
+		// Already flying when the player gets in
+		Motion = GetActorRotation().Vector()*16000.;
+		Throttle = .7f;
+		EnginePower = .7;
+	}
 	if (!HasAuthority())
 	{
 		H->Plane = this;
@@ -266,21 +286,14 @@ void AAirFlight::RefreshPilot()
 	SetVision(H->bNight ? EVision::Night : EVision::Day);
 	if (UGameViewportClient* V = GetWorld()->GetGameViewport())
 	{
-		Readout = SNew(SOverlay).Visibility(EVisibility::HitTestInvisible)
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",22))]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0,42)
-			[SNew(STextBlock).Text_UObject(this,&AAirFlight::Status).Font(FCoreStyle::GetDefaultFontStyle("Bold",15)).ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor::Black)]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0,72)
-			[SNew(STextBlock).Text_UObject(this,&AAirFlight::Mission).Font(FCoreStyle::GetDefaultFontStyle("Bold",15)).ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor::Black)]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0,0,0,110)
-			[SNew(STextBlock).Text_UObject(this,&AAirFlight::Spoken).Font(FCoreStyle::GetDefaultFontStyle("Bold",18)).ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor::Black)];
+		Readout = SNew(SAirHud).Pilot(this).Visibility(EVisibility::HitTestInvisible);
 		V->AddViewportWidgetContent(Readout.ToSharedRef(),11);
 	}
 }
 
 void AAirFlight::EndPlay(const EEndPlayReason::Type Reason)
 {
+	StopSound();
 	if (Readout.IsValid())
 		if (UGameViewportClient* V = GetWorld()->GetGameViewport()) V->RemoveViewportWidgetContent(Readout.ToSharedRef());
 	if (UGunshipHub* H = UGunshipHub::Get(this))
@@ -292,16 +305,6 @@ void AAirFlight::EndPlay(const EEndPlayReason::Type Reason)
 		H->OnBlast.RemoveAll(this);
 	}
 	Super::EndPlay(Reason);
-}
-
-void AAirFlight::Camera()
-{
-	Lens->SetRelativeLocation(bOutside ? FVector(-1770,0,310) : FVector(190,0,50));
-	Lens->SetFieldOfView(90);
-	Panel->SetVisibility(!bOutside);
-	Body->SetVisibility(bOutside);
-	Motor->SetVisibility(bOutside);
-	Blades->SetVisibility(bOutside && !bJet);
 }
 
 void AAirFlight::SetVision(EVision Mode)
@@ -325,19 +328,28 @@ void AAirFlight::Caption(const FText& Speaker,const FText& Words,float Seconds)
 	SaidUntil = GetWorld()->GetTimeSeconds()+Seconds;
 }
 
-FText AAirFlight::Spoken() const
+FString AAirFlight::Spoken() const
 {
-	return GetWorld() && GetWorld()->GetTimeSeconds()<SaidUntil ? FText::FromString(Said) : FText::GetEmpty();
+	return GetWorld() && GetWorld()->GetTimeSeconds()<SaidUntil ? Said : FString();
 }
 
-FText AAirFlight::Mission() const
+FString AAirFlight::Mission() const
 {
 	const UGunshipHub* H = UGunshipHub::Get(this);
-	if (!H) return FText::GetEmpty();
-	if (H->Phase==EMissionPhase::Won) return FText::FromString(TEXT("THE SQUAD IS OUT"));
-	if (H->Phase==EMissionPhase::Lost) return FText::FromString(TEXT("MISSION LOST: ")+H->EndReason.ToString().ToUpper());
-	return FText::FromString(FString::Printf(TEXT("%s   |   SQUAD %d/%d   KILLS %d   VEH %d   SCORE %d"),
-		*H->Objective.ToString().ToUpper(),H->SquadAlive,H->SquadTotal,H->Kills,H->VehicleKills,H->Score));
+	if (!H) return FString();
+	if (H->Phase==EMissionPhase::Won) return TEXT("THE SQUAD IS OUT");
+	if (H->Phase==EMissionPhase::Lost) return TEXT("MISSION LOST: ")+H->EndReason.ToString().ToUpper();
+	const FString Task = H->Objective.ToString();
+	if (Task.StartsWith(TEXT("Air ")))
+	{
+		const FVector Offset = H->ObjectivePlace - GetActorLocation();
+		const double Turn = FRotator::NormalizeAxis(Offset.Rotation().Yaw - GetActorRotation().Yaw);
+		return FString::Printf(TEXT("%s | %s %.0f DEG  %.0f M  SITE ALT %+.0f M | %s"),
+			*Task.ToUpper(), Turn < 0. ? TEXT("LEFT") : TEXT("RIGHT"), FMath::Abs(Turn),
+			Offset.Size2D() * .01, -Offset.Z * .01, bJet ? TEXT("PASS <140 M") : TEXT("R<40 M  SPD<36 KM/H"));
+	}
+	return FString::Printf(TEXT("%s   |   SQUAD %d/%d   KILLS %d   VEH %d   SCORE %d"),
+		*H->Objective.ToString().ToUpper(),H->SquadAlive,H->SquadTotal,H->Kills,H->VehicleKills,H->Score);
 }
 
 void AAirFlight::Blast(const FBlast& Hit)
@@ -357,38 +369,72 @@ float AAirFlight::TakeDamage(float Amount,const FDamageEvent&,AController*,AActo
 	return Amount;
 }
 
-FText AAirFlight::Status() const
-{
-	return FText::FromString(FString::Printf(TEXT("%s  |  %.0f m   %.0f km/h   HULL %.0f%%   GUN %d   RKT %d   FLR %d   %s   %s   %s"),
-		bJet ? *LockText : *FString::Printf(TEXT("COLLECTIVE %.0f%%  CLIMB %+.0f m/s"),Lever*100,Motion.Z*.01),Display.Altitude*.01,Motion.Size()*.036,Display.Hull*100,Display.Rounds,Rockets,Display.Flares,*Bearing,
-		Display.Vision == EVision::Night ? TEXT("NVG") : Display.Vision == EVision::WhiteHot ? TEXT("WHOT") : Display.Vision == EVision::BlackHot ? TEXT("BHOT") : TEXT("TV"),
-		Burn>0 ? TEXT("FLARES OUT") : Warn>0 ? TEXT("MISSILE  [F]") : bReturning ? (bJet ? TEXT("RETURN TURN") : TEXT("TURN BACK")) : bJet && Airspeed<9400 ? TEXT("LOW SPEED") : TEXT("")));
-}
-
 FAirCommand AAirFlight::Controls(APlayerController& P,float Dt)
 {
-	FAirCommand I;
+	const auto Held = [&P](const FKey& Key) { return P.IsInputKeyDown(Key) ? 1.f : 0.f; };
+	const float Feel = GetFeel();
 	float X,Y;
 	P.GetInputMouseDelta(X,Y);
-	I.Forward = P.IsInputKeyDown(EKeys::W) - P.IsInputKeyDown(EKeys::S);
-	I.Side = P.IsInputKeyDown(EKeys::D) - P.IsInputKeyDown(EKeys::A);
-	I.Lift = P.IsInputKeyDown(EKeys::SpaceBar) - P.IsInputKeyDown(EKeys::LeftControl);
-	I.Turn = X*.16f + Dt*65*(P.IsInputKeyDown(EKeys::E)-P.IsInputKeyDown(EKeys::Q));
-	I.Pitch = Y*.16f;
-	if (!bJet)
+	if (P.WasInputKeyJustPressed(EKeys::Hyphen) || P.WasInputKeyJustPressed(EKeys::Equals))
 	{
-		// Stick on the mouse, pedals on A and D, collective on Shift and Space
-		static const bool bTest = FParse::Param(FCommandLine::Get(),TEXT("AirTest")) || FParse::Param(FCommandLine::Get(),TEXT("AirTestLand"));
-		if (bTest) return TestFlight(Dt);
-		I.Bank = X*.16f + Dt*90*(P.IsInputKeyDown(EKeys::E)-P.IsInputKeyDown(EKeys::Q));
-		I.Pitch += Dt*60*(P.IsInputKeyDown(EKeys::S)-P.IsInputKeyDown(EKeys::W));
-		I.Turn = Dt*70*(P.IsInputKeyDown(EKeys::D)-P.IsInputKeyDown(EKeys::A));
-		I.Lift = P.IsInputKeyDown(EKeys::LeftShift)-P.IsInputKeyDown(EKeys::SpaceBar);
-		I.Forward = I.Side = 0;
+		AirLocal::Feel = FMath::Clamp(Feel*(P.WasInputKeyJustPressed(EKeys::Equals) ? 1.15f : 1.f/1.15f),.2f,4.f);
+		AirLocal::SaveFeel();
+	}
+	if (P.WasInputKeyJustPressed(EKeys::I))
+	{
+		AirLocal::bInverted = !AirLocal::bInverted;
+		AirLocal::SaveFeel();
+	}
+	if (P.WasInputKeyJustPressed(EKeys::H)) { bKeysAsked = !(bKeysAsked || Flown<26.f); Flown = 100; }
+
+	// Looking round: with the arrow keys, or with the mouse while C is held. Let go and the head comes back
+	const bool bLooks = P.IsInputKeyDown(EKeys::C);
+	const FVector2f Arrows(Held(EKeys::Right)-Held(EKeys::Left),Held(EKeys::Up)-Held(EKeys::Down));
+	if (bLooks)
+	{
+		HeadTurn.Yaw = FMath::Clamp(HeadTurn.Yaw+X*1.1f,bOutside ? -180. : -150.,bOutside ? 180. : 150.);
+		HeadTurn.Pitch = FMath::Clamp(HeadTurn.Pitch+Y*1.1f,-70.,80.);
+		X = Y = 0;
+	}
+	else HeadTurn = FMath::RInterpTo(HeadTurn,FRotator(Arrows.Y*42.,Arrows.X*88.,0),Dt,9.f);
+	if (IsInverted()) Y = -Y;
+
+	FAirCommand I;
+	static const bool bTest = AirLocal::Flag(TEXT("AirTest")) || AirLocal::Flag(TEXT("AirTestLand"));
+	if (bTest) return TestFlight(Dt);
+	if (bJet)
+	{
+		// The mouse pushes the stick away from the middle, a spring brings it back: slowly when pulling, faster when rolling
+		MouseStick.X = FMath::Clamp((MouseStick.X+X*.05*Feel)*FMath::Exp(-3.*Dt),-1.,1.);
+		MouseStick.Y = FMath::Clamp((MouseStick.Y+Y*.06*Feel)*FMath::Exp(-1.4*Dt),-1.,1.);
+		KeyStick = FMath::Vector2DInterpTo(KeyStick,FVector2D(Held(EKeys::D)-Held(EKeys::A),Held(EKeys::SpaceBar)-Held(EKeys::LeftControl)),Dt,8.f);
+		Stick.X = FMath::Clamp(MouseStick.X+KeyStick.X,-1.,1.);
+		Stick.Y = FMath::Clamp(MouseStick.Y+KeyStick.Y,-1.,1.);
+		// Fine around the middle
+		const auto Soft = [](double V) { return float(V*(.45+.55*FMath::Abs(V))); };
+		I.Bank = Soft(Stick.X);
+		I.Pitch = Soft(Stick.Y);
+		I.Turn = Held(EKeys::E)-Held(EKeys::Q);
+		I.Forward = Held(EKeys::W)-Held(EKeys::S);
+		I.bBoost = P.IsInputKeyDown(EKeys::LeftShift);
+	}
+	else
+	{
+		// Cyclic on the mouse, pedals on A and D, collective on Shift and Space
+		I.Bank = X*.45f*Feel+Dt*105*(Held(EKeys::E)-Held(EKeys::Q));
+		I.Pitch = Y*.45f*Feel+Dt*65*(Held(EKeys::S)-Held(EKeys::W));
+		I.Turn = Dt*75*(Held(EKeys::D)-Held(EKeys::A));
+		I.Lift = Held(EKeys::LeftShift)-Held(EKeys::SpaceBar);
+		if (P.WasInputKeyJustPressed(EKeys::X))
+		{
+			bHover = !bHover;
+			HoverPush = 0;
+		}
+		HoverPush = HoverPush*FMath::Exp(-5.f*Dt)+FMath::Abs(I.Bank)+FMath::Abs(I.Pitch);
+		if (HoverPush>4) bHover = false;
 	}
 	I.bFire = P.IsInputKeyDown(EKeys::LeftMouseButton);
 	I.bRocket = P.IsInputKeyDown(EKeys::RightMouseButton);
-	I.bBoost = P.IsInputKeyDown(EKeys::LeftShift);
 	I.bSeek = P.WasInputKeyJustPressed(EKeys::MiddleMouseButton);
 	I.bView = P.WasInputKeyJustPressed(EKeys::V);
 	I.bFlare = P.WasInputKeyJustPressed(EKeys::F);
@@ -487,6 +533,7 @@ void AAirFlight::Tick(float Seconds)
 	StepRockets(Dt,*H);
 	StepFriendShells(Dt);
 	const bool bFight = H->Phase==EMissionPhase::Playing;
+	StepSound(Dt);
 	if (HasAuthority() && bFight && TakeHits(*H)) return;
 	if (Display.Hull<=0 || bWrecked) return;
 	if (IsFlownHere())
@@ -563,10 +610,12 @@ void AAirFlight::Look(float Dt)
 	Angle = FMath::Fmod(Angle+1270*Dt,360.f);
 	if (bJet) Blades->SetVisibility(bOutside && EnginePower>1.12);
 	else Blades->SetRelativeRotation(FRotator(0,Angle,0));
+	MoveCamera(Dt);
 }
 
 void AAirFlight::Step(const FAirCommand& I,float Dt,UGunshipHub& H)
 {
+	Flown += Dt;
 	if (I.bView) { bOutside = !bOutside; Camera(); }
 	Warn -= Dt;
 	Burn -= Dt;
@@ -596,17 +645,11 @@ void AAirFlight::Step(const FAirCommand& I,float Dt,UGunshipHub& H)
 	}
 	Display.Altitude = float(Clearance);
 	Display.PlaneHeading = float(R.Yaw);
-	if (bLocalSeat && H.Force)
+	if (bLocalSeat)
 	{
-		TArray<AUnitBase*> Squad;
-		H.Force->GetUnits(ETeam::Friendly,Squad);
-		if (Squad.Num())
-		{
-			const FVector Way = Squad[0]->GetActorLocation()-At;
-			const double Offset = FMath::FindDeltaAngleDegrees(R.Yaw,Way.Rotation().Yaw);
-			Bearing = FString::Printf(TEXT("SQUAD %+.0f deg / %.0f m"),Offset,Way.Size()*.01);
-		}
-		else Bearing.Reset();
+		// Seconds until the ground, as it goes now
+		const double Sink = -Motion.Z;
+		bPullUp = !bLanded && Sink>(bJet ? 1800. : 1100.) && Clearance/Sink<(bJet ? 3.2 : 2.4);
 	}
 
 	if (bJet && !bHostile) Seek(I,Dt);
@@ -619,7 +662,7 @@ void AAirFlight::Step(const FAirCommand& I,float Dt,UGunshipHub& H)
 	}
 	const FCollisionQueryParams Query(TEXT("AirFire"),false,this);
 	FHitResult Hit;
-	const FVector Eye = Lens->GetComponentLocation();
+	const FVector Eye = At;
 	const FVector End = Eye + R.Vector()*240000;
 	Display.Aim = GetWorld()->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,Query) ? FVector(Hit.ImpactPoint) : End;
 	const FVector Target = (bBot || !GetController()) && !I.Aim.IsNearlyZero() ? I.Aim : Display.Aim;

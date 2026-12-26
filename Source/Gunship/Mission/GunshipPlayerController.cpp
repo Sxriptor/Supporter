@@ -13,6 +13,7 @@
 #include "UI/SGunshipHud.h"
 #include "UI/SGunshipMenu.h"
 #include "World/PlaceFinder.h"
+#include "Mission/SquadHelmet.inl"
 
 namespace PlaceParts
 {
@@ -43,6 +44,7 @@ void AGunshipPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		Viewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
 	}
+	Helmet.Reset();
 	Hud.Reset();
 	Super::EndPlay(Reason);
 }
@@ -50,6 +52,7 @@ void AGunshipPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 void AGunshipPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (Helmet) Helmet->Tick(*this, DeltaTime, Menu.IsValid());
 	// Chosen in the menu of a guest, while waiting for the host
 	if (GetNetMode() == NM_Client && UAirSession::GetWish() != SentWish)
 	{
@@ -111,12 +114,28 @@ void AGunshipPlayerController::SetupInputComponent()
 	{
 		InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AGunshipPlayerController::OnPauseKey);
 		InputComponent->BindKey(EKeys::P, IE_Pressed, this, &AGunshipPlayerController::OnPauseKey);
+		InputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &AGunshipPlayerController::ToggleHelmet);
+		InputComponent->BindKey(EKeys::RightBracket, IE_Pressed, this, &AGunshipPlayerController::ToggleHelmet);
 		InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AGunshipPlayerController::OnMarksKey);
 	}
 }
 
+void AGunshipPlayerController::ToggleHelmet(FKey Key)
+{
+	const UGunshipHub* Hub = UGunshipHub::Get(this);
+	if (!IsLocalController() || Menu || !Hub || Hub->Phase != EMissionPhase::Playing) return;
+	const bool bLeft = Key == EKeys::LeftBracket;
+	if (Helmet && Helmet->IsLeft() == bLeft) Helmet.Reset();
+	else if (Helmet) Helmet->Move(bLeft);
+	else if (UGameViewportClient* View = GetWorld()->GetGameViewport())
+		Helmet = MakeShared<FSquadHelmet>(*this, *View, bLeft);
+}
+
 void AGunshipPlayerController::HandlePhase(EMissionPhase Phase)
 {
+	if (Phase != EMissionPhase::Playing) Helmet.Reset();
+	// For pictures in tests
+	else if (!Helmet && FParse::Param(FCommandLine::Get(), TEXT("Helmet"))) ToggleHelmet(EKeys::LeftBracket);
 	GetWorldTimerManager().ClearTimer(EndTimer);
 	if (Phase == EMissionPhase::Menu)
 	{

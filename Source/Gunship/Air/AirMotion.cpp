@@ -10,14 +10,22 @@
 void AAirFlight::IntegrateFlight(const FAirCommand& Input,float Dt,FRotator& R,FVector& At,APlaceBase* Place)
 {
 	// Mouse and guidance supply angles per frame. Keys supply continuous demands.
+	if (Dt <= UE_SMALL_NUMBER) return;
 	FAirCommand I = Input;
-	I.Turn /= Dt;
-	I.Pitch /= Dt;
-	I.Bank /= Dt;
+	const bool bStick = bJet && IsHandFlown();
+	// The stick of a jet is a position, not an angle
+	if (!bStick)
+	{
+		I.Turn /= Dt;
+		I.Pitch /= Dt;
+		I.Bank /= Dt;
+	}
 	// The computer is kept off the ground, a player is not
 	const bool bSoft = !IsHandFlown();
 	const auto Height = [Place](const FVector& P) -> double
 	{
+		double Z;
+		if (Place && Place->WaterSurface(P,Z)) return Z;
 		return Place ? Place->GroundZ(P.X,P.Y) : 0.;
 	};
 	double Floor = Height(At);
@@ -26,7 +34,8 @@ void AAirFlight::IntegrateFlight(const FAirCommand& Input,float Dt,FRotator& R,F
 		const double StepTime = FMath::Min(Left,1./120.);
 		Left -= StepTime;
 		Clearance = At.Z-Floor;
-		if (bJet) FlyJet(I,float(StepTime),R,At);
+		if (bStick) FlyStick(I,float(StepTime),R,At);
+		else if (bJet) FlyJet(I,float(StepTime),R,At);
 		else if (bSoft) FlyRotor(I,float(StepTime),R,At);
 		else FlyAcro(I,float(StepTime),R,At);
 		At += Motion*StepTime;
@@ -37,9 +46,10 @@ void AAirFlight::IntegrateFlight(const FAirCommand& Input,float Dt,FRotator& R,F
 			At.Z = Safe;
 			Motion.Z = FMath::Max(Motion.Z,0.);
 		}
-		if (At.Z>Floor+135000)
+		const double Roof = Floor+(bStick ? 400000. : bSoft ? 135000. : 250000.);
+		if (At.Z>Roof)
 		{
-			At.Z = Floor+135000;
+			At.Z = Roof;
 			Motion.Z = FMath::Min(Motion.Z,0.);
 		}
 	}
@@ -50,18 +60,45 @@ void AAirFlight::FlyAcro(const FAirCommand& I,float Dt,FRotator& R,const FVector
 {
 	// The lever stays where it was put
 	Lever = FMath::Clamp(Lever+I.Lift*Dt*.5f,0.f,1.f);
-	Collective = FMath::FInterpTo(Collective,Lever*2.,Dt,7.);
 
-	// The stick asks for a turning speed. Let go and it stops turning, but stays tilted
-	const double Grip = bLanded ? .15 : 1.;
-	PitchRate = FMath::FInterpTo(PitchRate,FMath::Clamp(double(I.Pitch),-150.,150.)*Grip,Dt,9.);
-	RollRate = FMath::FInterpTo(RollRate,FMath::Clamp(double(I.Bank),-190.,190.)*Grip,Dt,9.);
+	// Every degree the hand asks for is flown, also after a fast swipe: what the machine cannot do yet is owed
+	Owed.X = FMath::Clamp(Owed.X+I.Pitch*Dt,-60.,60.);
+	Owed.Y = FMath::Clamp(Owed.Y+I.Bank*Dt,-80.,80.);
 	const FVector Own = R.UnrotateVector(Motion);
-	// The tail follows the wind a little, so a banked turn comes round
-	const double Slip = bLanded ? 0. : FMath::RadiansToDegrees(FMath::Atan2(Own.Y,FMath::Max(FMath::Abs(Own.X),1500.)))*FMath::Clamp(Own.Size()/4000.,0.,1.)*.4;
-	YawRate = FMath::FInterpTo(YawRate,FMath::Clamp(double(I.Turn),-100.,100.)*Grip+Slip,Dt,7.);
+	double Power = Lever*2.;
+	if (bHover)
+	{
+		// Holds the place and the height until the pilot takes over
+		const FVector Ahead = FRotator(0,R.Yaw,0).UnrotateVector(Motion);
+		const double WantPitch = FMath::Clamp(Ahead.X*.03,-20.,20.);
+		const double WantRoll = FMath::Clamp(-Ahead.Y*.03,-20.,20.);
+		Owed.X = FMath::Clamp((WantPitch-R.Pitch)*.35,-14.,14.);
+		Owed.Y = FMath::Clamp(FMath::FindDeltaAngleDegrees(R.Roll,WantRoll)*.35,-18.,18.);
+		const double Up = R.RotateVector(FVector::UpVector).Z;
+		Power = FMath::Clamp((1.+(I.Lift*700.-Motion.Z)*.0022)/FMath::Max(Up,.4),0.,1.95);
+		Lever = float(Power*.5);
+	}
+	Collective = FMath::FInterpTo(Collective,Power,Dt,7.);
+
+	const double Grip = bLanded ? .15 : 1.;
+	PitchRate = FMath::FInterpTo(PitchRate,FMath::Clamp(Owed.X*12.,-150.,150.)*Grip,Dt,22.);
+	RollRate = FMath::FInterpTo(RollRate,FMath::Clamp(Owed.Y*12.,-260.,260.)*Grip,Dt,22.);
+	Owed.X -= PitchRate*Dt;
+	Owed.Y -= RollRate*Dt;
+	if (bLanded) Owed *= FMath::Exp(-6.*Dt);
+
+	// The tail follows the wind, so a banked turn comes round by itself. In a hover it does nothing
+	const double Wind = FMath::Clamp((Own.Size()-600.)/3200.,0.,1.);
+	const double Slip = bLanded ? 0. : FMath::RadiansToDegrees(FMath::Atan2(Own.Y,FMath::Max(FMath::Abs(Own.X),1500.)))*Wind;
+	YawRate = FMath::FInterpTo(YawRate,FMath::Clamp(double(I.Turn),-100.,100.)*Grip,Dt,6.);
 	// Around its own axes, so loops and rolls work
-	const FQuat Turned = R.Quaternion()*FRotator(PitchRate*Dt,YawRate*Dt,RollRate*Dt).Quaternion();
+	FQuat Turned = R.Quaternion()*FRotator(PitchRate*Dt,YawRate*Dt,RollRate*Dt).Quaternion();
+	// The turn from the bank goes around the vertical: the nose stays as high as the pilot put it
+	const double Tilt = FMath::RadiansToDegrees(FMath::Atan2(Turned.GetRightVector().Z,Turned.GetUpVector().Z));
+	const double Level = FMath::Clamp((95.-FMath::Abs(Tilt))/25.,0.,1.);
+	const double Bend = bLanded ? 0. : -FMath::RadiansToDegrees(981.*FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(Tilt,-62.,62.)))/FMath::Max(Own.Size(),1800.))*Wind;
+	Bended = FMath::FInterpTo(Bended,FMath::Clamp(Bend+Slip*.8,-75.,75.)*Level,Dt,5.);
+	Turned = FQuat(FVector::UpVector,FMath::DegreesToRadians(Bended*Dt))*Turned;
 	R = Turned.GetNormalized().Rotator();
 
 	const FVector Disc = R.RotateVector(FVector::UpVector);
@@ -70,11 +107,84 @@ void AAirFlight::FlyAcro(const FAirCommand& I,float Dt,FRotator& R,const FVector
 	// Clean air at speed and the cushion near the ground both help the rotor
 	const double Help = 1.+.1*FMath::Clamp(Flat.Size()/3000.,0.,1.)+.08*FMath::Clamp((900.-Clearance)/700.,0.,1.);
 	const double Inflow = Motion.Z*Disc.Z*.32;
-	Motion += (Disc*(981.*Collective*Help-Inflow)-FVector(0,0,981)-Motion*(.05+Speed*.000013))*Dt;
+	// The side of the hull is a barn door: it carves through a turn instead of sliding on
+	const FVector Side = R.RotateVector(FVector::RightVector)*(Own.Y*.55*Wind);
+	Motion += (Disc*(981.*Collective*Help-Inflow)-FVector(0,0,981)-Motion*(.04+Speed*.0000105)-Side)*Dt;
+	GForce = Collective*Help;
 	// Too far out the wind pushes it back. The attitude is the pilot's business
-	const double Out = FMath::Clamp((At.Size2D()-139000.)/31000.,0.,1.);
-	bReturning = Out>.1;
+	const double Out = FMath::Clamp((At.Size2D()-220000.)/60000.,0.,1.);
+	bReturning = At.Size2D()>190000.;
 	Motion -= At.GetSafeNormal2D()*(Out*1500.*Dt);
+}
+
+void AAirFlight::FlyStick(const FAirCommand& I,float Dt,FRotator& R,const FVector& At)
+{
+	// Throttle stays where it is put. Pulled back beyond idle it opens the air brake
+	Throttle = FMath::Clamp(Throttle+I.Forward*Dt*.6f,0.f,1.f);
+	AirBrake = FMath::FInterpTo(AirBrake,I.Forward<0 && Throttle<=0 ? 1.f : 0.f,Dt,5.f);
+	EnginePower = FMath::FInterpTo(EnginePower,I.bBoost ? 1.65 : double(Throttle),Dt,I.bBoost ? 3.5 : 2.2);
+
+	const double Speed = FMath::Max(Motion.Size(),1.);
+	const FVector Way = Motion/Speed;
+	// How well the air holds the wings and the rudders. Below about 45 m/s there is nothing
+	const double Bite = FMath::Clamp((Speed-2500.)/7000.,.12,1.);
+	const double Hold = FMath::Clamp((Speed-4000.)/2200.,0.,1.);
+	bStalled = Hold<.55;
+
+	// The wing: the slower, the less it can pull
+	const double Most = FMath::Clamp(FMath::Square(Speed/4800.),.3,11.);
+	const double PerG = FMath::RadiansToDegrees(981./FMath::Max(Speed,3000.));
+	const double Pull = I.Pitch>=0 ? I.Pitch*FMath::Min(PerG*Most,80.) : I.Pitch*FMath::Min(PerG*FMath::Min(Most,5.),45.);
+	PitchRate = FMath::FInterpTo(PitchRate,Pull,Dt,7.);
+	RollRate = FMath::FInterpTo(RollRate,I.Bank*250.*Bite,Dt,9.);
+
+	// Nose and way want to be the same: the fin does it at once, the wing by lifting
+	FVector Own = R.UnrotateVector(Motion);
+	const double Ahead = FMath::Max(FMath::Abs(Own.X),1500.);
+	const double Beta = FMath::RadiansToDegrees(FMath::Atan2(Own.Y,Ahead));
+	const double Alpha = FMath::RadiansToDegrees(FMath::Atan2(-Own.Z,Ahead));
+	YawRate = FMath::FInterpTo(YawRate,I.Turn*22.*Bite+FMath::Clamp(Beta,-40.,40.)*.8,Dt,5.);
+	// Without air under the wings the nose falls to where it is going, and flies again
+	const double Drop = -FMath::Clamp(Alpha,-60.,60.)*1.4*(1.-Hold);
+	FQuat Q = R.Quaternion()*FRotator((PitchRate+Drop)*Dt,YawRate*Dt,RollRate*Dt).Quaternion();
+
+	// A bank alone already turns it, like a plane that is trimmed. Pulling comes on top of that
+	const FVector Top = Q.GetUpVector(), Nose = Q.GetForwardVector();
+	const double Tilt = FMath::RadiansToDegrees(FMath::Atan2(Q.GetRightVector().Z,Top.Z));
+	const double Trim = FMath::Clamp((80.-FMath::Abs(Tilt))/25.,0.,1.)*FMath::Clamp((70.-FMath::Abs(FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Nose.Z,-1.,1.)))))/20.,0.,1.)*Hold;
+	const double Round = -981.*FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(Tilt,-68.,68.)))/FMath::Max(Speed,5000.)*Trim;
+	const FQuat Curve(FVector::UpVector,Round*Dt);
+	Q = Curve*Q;
+	Motion = Curve.RotateVector(Motion);
+
+	// Lift bends the way, it does not make speed
+	Own = Q.UnrotateVector(Motion);
+	const double Lift = FMath::Clamp(-Own.Z*6.*Bite,-Most*981.*1.25,Most*981.*1.25)*Hold;
+	Own.Z += Lift*Dt;
+	Own.Y -= Own.Y*2.6*Bite*Hold*Dt;
+	Motion = Q.RotateVector(Own).GetSafeNormal()*Speed;
+
+	GForce = Lift/981.+Top.Z*Trim;
+	const double Drag = Speed*Speed*(.00000207+.0000052*AirBrake)+18.*GForce*GForce+260.*AirBrake;
+	const double Thrust = 90.+940.*FMath::Min(EnginePower,1.)+2050.*FMath::Max(EnginePower-1.,0.);
+	// Trimmed: the wings carry it as long as they are more or less level
+	FVector Fall(0,0,-981.);
+	Fall -= (Fall-Way*FVector::DotProduct(Fall,Way))*Trim;
+	Motion += (Q.GetForwardVector()*Thrust-Way*Drag+Fall)*Dt;
+
+	// Far outside the town it comes round by itself. Nobody hits a wall
+	const double Far = At.Size2D();
+	bReturning = Far>270000.;
+	const double Home = FMath::Clamp((Far-300000.)/40000.,0.,1.);
+	if (Home>0)
+	{
+		const double Off = FMath::FindDeltaAngleDegrees(Motion.Rotation().Yaw,(-At).Rotation().Yaw);
+		const FQuat Back(FVector::UpVector,FMath::DegreesToRadians(FMath::Clamp(Off,-40.,40.)*Home)*Dt);
+		Q = Back*Q;
+		Motion = Back.RotateVector(Motion);
+	}
+	R = Q.GetNormalized().Rotator();
+	Airspeed = Motion.Size();
 }
 
 bool AAirFlight::Touch(const FVector& Old,FVector& At,FRotator& R,float Dt,UGunshipHub& H)
@@ -99,7 +209,15 @@ bool AAirFlight::Touch(const FVector& Old,FVector& At,FRotator& R,float Dt,UGuns
 		Normal = Hit.Normal;
 		Stop = Old+Normal*(Hit.PenetrationDepth+1.);
 	}
-	const double Floor = (H.Place ? H.Place->GroundZ(At.X,At.Y) : 0.)+Size;
+	double Surface = 0.;
+	const bool bWet = H.Place && H.Place->WaterSurface(At,Surface);
+	const double Floor = (bWet ? Surface : H.Place ? H.Place->GroundZ(At.X,At.Y) : 0.)+Size;
+	if (bWet && At.Z <= Floor && H.Phase == EMissionPhase::Playing && (!bHit || Stop.Z <= Floor))
+	{
+		At.Z = Floor;
+		Crash(1.f,TEXT("water"));
+		return true;
+	}
 	if (!bHit && At.Z<=Floor)
 	{
 		bHit = true;
@@ -126,6 +244,14 @@ bool AAirFlight::Touch(const FVector& Old,FVector& At,FRotator& R,float Dt,UGuns
 	}
 	if (bCounts && bFlat && Into01>400) Crash(float((Into01-400)/500*.8),Into);
 	At = Stop+Normal*(bFlat ? .2 : 1.5);
+	if (bJet)
+	{
+		// While they still listen to the briefing: once more from above
+		At.Z += 40000.;
+		R = FRotator(0,R.Yaw,0);
+		Motion = R.Vector()*16000.;
+		return false;
+	}
 	if (!bFlat) Motion += Normal*Into01;
 	if (bFlat)
 	{
@@ -133,11 +259,14 @@ bool AAirFlight::Touch(const FVector& Old,FVector& At,FRotator& R,float Dt,UGuns
 		// On the skids: they grip, and they hold it level
 		SkidTime = .3f;
 		Motion.Z = FMath::Max(Motion.Z,0.);
-		Motion = Motion.Size2D()<120 ? FVector(0,0,Motion.Z) : FMath::VInterpTo(Motion,FVector(0,0,Motion.Z),Dt,3.);
+		const double Grip = Motion.Size2D()<120 ? 0. : FMath::Exp(-3.*Dt);
+		Motion.X *= Grip;
+		Motion.Y *= Grip;
 		if (Lever<.55f)
 		{
-			R.Pitch = FMath::FInterpTo(R.Pitch,0.,Dt,5.);
-			R.Roll = FMath::FInterpTo(R.Roll,0.,Dt,5.);
+			const double Settle = FMath::Exp(-5.*Dt);
+			R.Pitch *= Settle;
+			R.Roll *= Settle;
 		}
 	}
 	return false;
@@ -174,24 +303,54 @@ FAirCommand AAirFlight::TestFlight(float Dt)
 	FAirCommand I;
 	const float T = TestTime;
 	TestTime += Dt;
+	const int32 Now = int32(TestTime);
+	const FRotator Turn = GetActorRotation();
+	const auto At = [T,this](float When) { return T<When && TestTime>=When; };
 	static const bool bLand = FParse::Param(FCommandLine::Get(),TEXT("AirTestLand"));
-	if (bLand)
+	if (bJet)
+	{
+		// Everything a jet should do: level, roll, loop, hard turn, hands off in a bank, stall and out of it
+		const auto Level = [&I,&Turn]()
+		{
+			I.Bank = float(FMath::Clamp(-Turn.Roll*.02,-.6,.6));
+			I.Pitch = float(FMath::Clamp((5.-Turn.Pitch)*.03,-.4,.4));
+		};
+		if (T<4) Level();
+		else if (T<5.7f) I.Bank = 1;
+		else if (T<9) Level();
+		else if (T<23) { I.Pitch = 1; I.bBoost = true; }
+		else if (T<28) Level();
+		else if (T<36) { I.Bank = float(FMath::Clamp((78.-Turn.Roll)*.04,-1.,1.)); I.Pitch = .85f; I.Forward = 1; }
+		else if (T<40) Level();
+		else if (T<41) I.Bank = float(FMath::Clamp((45.-Turn.Roll)*.06,-1.,1.));
+		else if (T<48) {}
+		else if (T<52) Level();
+		else if (T<66) { I.Forward = -1; I.Pitch = float(FMath::Clamp((30.-Turn.Pitch)*.05,-1.,1.)); I.Bank = float(FMath::Clamp(-Turn.Roll*.02,-.6,.6)); }
+		else { Level(); I.bBoost = true; }
+		I.bView = At(30) || At(38) || At(72);
+		Stick = FVector2D(I.Bank,I.Pitch);
+	}
+	else if (bLand)
 	{
 		// Down on the skids with the lever alone, rest there, and up again
 		TestRest += bLanded ? Dt : 0;
 		const double Want = TestRest>4 ? 600. : -FMath::Clamp((Clearance-165)*.3,150.,1200.);
 		I.Lift = float(FMath::Clamp((Want-Motion.Z)*.004-(Lever-.5)*2.,-1.,1.));
 	}
-	// Roll over, let go, roll back, climb, land on the lever, then lift and dive into the ground
-	else if (T>3 && T<4) I.Bank = 40*Dt;
-	else if (T>7 && T<8) I.Bank = -40*Dt;
-	else if (T>10 && T<11) I.Lift = .4f;
-	else if (T>13 && T<14) I.Lift = -.4f;
-	else if (T>16 && T<18) I.Bank = 180*Dt;
-	else if (T>21 && T<22.5f) I.Pitch = -40*Dt;
-	const int32 Now = int32(TestTime);
-	if (Now!=int32(T)) UE_LOG(LogGunship,Log,TEXT("Air test %d s: pitch %.0f roll %.0f yaw %.0f, lever %.2f, height %.0f m, speed %.0f m/s, climb %.1f m/s, landed %d"),
-		Now,GetActorRotation().Pitch,GetActorRotation().Roll,GetActorRotation().Yaw,Lever,Clearance*.01,Motion.Size()*.01,Motion.Z*.01,bLanded);
+	else
+	{
+		// Forward, a banked turn, stop with the hover hold, a swipe that rolls it over, and the hold again
+		if (T>3 && T<4) I.Pitch = -25*Dt;
+		else if (T>10 && T<11) I.Bank = 40*Dt;
+		else if (T>20 && T<21) I.Bank = -40*Dt;
+		if (At(24)) bHover = true;
+		if (At(38)) bHover = false;
+		if (T>40 && T<41.7f) I.Bank = 211*Dt;
+		if (At(44)) bHover = true;
+		I.bView = At(16) || At(30) || At(39);
+	}
+	if (Now!=int32(T)) UE_LOG(LogGunship,Log,TEXT("Air test %d s: pitch %.0f roll %.0f yaw %.0f, lever %.2f, height %.0f m, speed %.0f m/s, climb %.1f m/s, load %.1f g, landed %d stalled %d hover %d"),
+		Now,Turn.Pitch,Turn.Roll,Turn.Yaw,bJet ? Throttle : Lever,Clearance*.01,Motion.Size()*.01,Motion.Z*.01,GForce,bLanded,bStalled,bHover);
 	return I;
 }
 

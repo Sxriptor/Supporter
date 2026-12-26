@@ -233,11 +233,12 @@ void AGunshipPawn::MovePlane(float DeltaSeconds)
 {
 	// The middle glides: never faster than a slow car, no sudden starts
 	const FVector Way = FVector(WantedCenter.X - OrbitCenter.X, WantedCenter.Y - OrbitCenter.Y, 0.0);
-	CenterVelocity = FMath::VInterpTo(CenterVelocity, (Way * 0.06).GetClampedToMaxSize(1500.0), DeltaSeconds, 0.6f);
+	const double Response = 1.0 - FMath::Exp(-0.6 * DeltaSeconds);
+	CenterVelocity = FMath::Lerp(CenterVelocity, (Way * 0.06).GetClampedToMaxSize(1500.0), Response);
 	OrbitCenter += CenterVelocity * DeltaSeconds;
 
 	// The bearing gets smaller: anticlockwise from above, with the middle off the left wing
-	const double Catch = AngleOff * FMath::Min(0.6 * DeltaSeconds, 1.0);
+	const double Catch = AngleOff * Response;
 	AngleOff -= Catch;
 	OrbitAngle = FMath::Fmod(OrbitAngle + Catch - GunshipPlane::OrbitSpeed / GunshipPlane::OrbitRadius * DeltaSeconds, UE_DOUBLE_TWO_PI);
 
@@ -250,7 +251,7 @@ void AGunshipPawn::MovePlane(float DeltaSeconds)
 	}
 	else
 	{
-		FlyHeight = FMath::FInterpTo(FlyHeight, Wanted, DeltaSeconds, 0.2f);
+		FlyHeight = FMath::Lerp(FlyHeight, Wanted, 1.f - FMath::Exp(-0.2f * DeltaSeconds));
 	}
 
 	PlaneYaw = static_cast<float>(FMath::UnwindDegrees(FMath::RadiansToDegrees(OrbitAngle) - 90.0));

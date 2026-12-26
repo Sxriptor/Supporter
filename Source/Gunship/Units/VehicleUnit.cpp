@@ -230,7 +230,9 @@ void AVehicleUnit::ThinkTruck(float Gap)
 void AVehicleUnit::Live(float Dt)
 {
 	AskIn -= Dt;
-	Drive(Dt);
+	// Bound steering and wheel contact steps even during a slow frame.
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt(Dt * 60.f));
+	for (int32 I = 0; I < Steps; ++I) Drive(Dt / Steps);
 	if (Kind == EUnitKind::Truck)
 	{
 		RiderIn -= Dt;
@@ -269,7 +271,7 @@ void AVehicleUnit::Drive(float Dt)
 		Want = TopSpeed * Hurry * (Off > 60.f ? 0.18f : Off > 25.f ? 0.4f : 1.f);
 		if (PathAt + 1 >= Path.Num())
 		{
-			Want = FMath::Min(Want, 200.f + static_cast<float>(Way.Size2D()));
+			Want = FMath::Min(Want, FMath::Sqrt(1600.f * FMath::Max(float(Way.Size2D()) - 200.f, 0.f)));
 		}
 		else if (FVector::DotProduct(Way.GetSafeNormal2D(), (Path[PathAt + 1] - Path[PathAt]).GetSafeNormal2D()) < 0.9)
 		{
@@ -283,11 +285,19 @@ void AVehicleUnit::Drive(float Dt)
 	}
 	Speed = FMath::FInterpConstantTo(Speed, Want, Dt, Want < Speed ? 1000.f : 420.f);
 	// Wheels only turn a car that rolls, tracks always do
-	const float Turn = Kind == EUnitKind::Armor ? 38.f : 100.f * FMath::Clamp(Speed / 220.f, 0.f, 1.f);
+	const float Turn = Kind == EUnitKind::Armor ? 38.f : FMath::Min(100.f * FMath::Clamp(Speed / 220.f, 0.f, 1.f), FMath::RadiansToDegrees(780.f / FMath::Max(Speed, 1.f)));
 	Yaw = FMath::FixedTurn(Yaw, WantYaw, Turn * Dt);
 	const FVector Ahead = FRotator(0.0, Yaw, 0.0).Vector();
 	const FVector Right(-Ahead.Y, Ahead.X, 0.0);
-	Here += Ahead * (Speed * Dt);
+	const FVector Next = Here + Ahead * (Speed * Dt);
+	double Water;
+	const APlaceBase* Place = GetForce().FindPlace();
+	if (Place && Place->WaterSurface(Next + Ahead * HalfSize.X, Water))
+	{
+		Speed = 0.f;
+		DropPath();
+	}
+	else Here = Next;
 
 	// Four corners on the ground
 	const auto Foot = [&](const FVector& Offset)

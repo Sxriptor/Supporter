@@ -36,6 +36,7 @@ namespace MenuLocal
 	static constexpr float ValueX = 290.f;
 	static constexpr float SliderW = 230.f;
 	static const TCHAR* const Levels[3] = {TEXT("EASY"), TEXT("NORMAL"), TEXT("HARD")};
+	static const TCHAR* const Missions[4] = {TEXT("ESCORT"), TEXT("EYES AHEAD"), TEXT("DEAD AIR"), TEXT("AIR OPS")};
 	static const TCHAR* const LevelNotes[3] = {TEXT("FEWER ATTACKERS, MISSILES HURT LESS"), TEXT("THE WAY IT IS MEANT"), TEXT("BIG WAVES, MORE ARMOR")};
 	static const TCHAR* const Keys[9][2] = {
 		{TEXT("MOUSE"), TEXT("AIM")},
@@ -45,7 +46,7 @@ namespace MenuLocal
 		{TEXT("V"), TEXT("NEXT PICTURE")},
 		{TEXT("N / T"), TEXT("NIGHT VISION / THERMAL")},
 		{TEXT("F"), TEXT("FLARES")},
-		{TEXT("M"), TEXT("MARKS ON THE SQUAD")},
+		{TEXT("M, [ ]"), TEXT("SQUAD MARKS, HELMET CAMERA")},
 		{TEXT("ESC / P"), TEXT("PAUSE")}};
 	/** For the player on the ground. */
 	static const TCHAR* const SquadKeys[9][2] = {
@@ -57,7 +58,7 @@ namespace MenuLocal
 		{TEXT("N"), TEXT("NIGHT VISION")},
 		{TEXT("1 2 3 / WHEEL"), TEXT("CHOOSE THE GUNSHIP'S GUN")},
 		{TEXT("F"), TEXT("MARK A TARGET FOR IT")},
-		{TEXT("ESC / P"), TEXT("PAUSE")}};
+		{TEXT("[ ] / ESC"), TEXT("HELMET CAMERA / PAUSE")}};
 	static const TCHAR* const HelicopterKeys[9][2] = {
 		{TEXT("SHIFT / SPACE"), TEXT("COLLECTIVE UP / DOWN")},
 		{TEXT("MOUSE, W S, Q E"), TEXT("PITCH AND ROLL")},
@@ -65,18 +66,18 @@ namespace MenuLocal
 		{TEXT("LEFT BUTTON"), TEXT("GUN")},
 		{TEXT("RIGHT BUTTON"), TEXT("ROCKETS")},
 		{TEXT("F"), TEXT("FLARES")},
-		{TEXT("V"), TEXT("VIEW FROM OUTSIDE")},
-		{TEXT("N / T / B"), TEXT("NIGHT / THERMAL / DAY")},
+		{TEXT("X"), TEXT("HOVER HOLD")},
+		{TEXT("C V N T B"), TEXT("LOOK, VIEW, NIGHT, HEAT, DAY")},
 		{TEXT("ESC / P"), TEXT("PAUSE")}};
 	static const TCHAR* const JetKeys[9][2] = {
-		{TEXT("W / S, SHIFT"), TEXT("THROTTLE, BOOST")},
-		{TEXT("A / D, Q / E"), TEXT("BANK, TURN")},
-		{TEXT("MOUSE"), TEXT("NOSE AND BANK")},
+		{TEXT("W / S, SHIFT"), TEXT("THROTTLE, AFTERBURNER")},
+		{TEXT("MOUSE, A / D"), TEXT("STICK: ROLL AND PULL")},
+		{TEXT("SPACE / CTRL, Q / E"), TEXT("PULL, PUSH, RUDDER")},
 		{TEXT("LEFT BUTTON"), TEXT("GUN")},
 		{TEXT("RIGHT BUTTON"), TEXT("ROCKETS")},
 		{TEXT("MIDDLE BUTTON"), TEXT("MISSILE, WITH A LOCK")},
 		{TEXT("F"), TEXT("FLARES")},
-		{TEXT("V / N / T / B"), TEXT("VIEW / NIGHT / HEAT / DAY")},
+		{TEXT("C V N T B"), TEXT("LOOK, VIEW, NIGHT, HEAT, DAY")},
 		{TEXT("ESC / P"), TEXT("PAUSE")}};
 }
 
@@ -307,6 +308,9 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 				}
 			});
 		Button(TEXT("PLAY AT YOUR ADDRESS"), [this] { OpenPage(EMenuPage::Address); });
+		Choice(TEXT("MISSION"),
+			[Settings]() -> FString { return MenuLocal::Missions[Settings.IsValid() ? FMath::Clamp(Settings->FieldOp, 0, 3) : 0]; },
+			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->FieldOp = (FMath::Clamp(Settings->FieldOp, 0, 3) + Way + 4) % 4; } });
 		Choice(TEXT("ENEMIES"),
 			[Settings]() -> FString { return Settings.IsValid() && Settings->bZombies ? TEXT("ZOMBIES") : TEXT("MILITARY"); },
 			[Settings](int32) { if (Settings.IsValid()) Settings->bZombies = !Settings->bZombies; });

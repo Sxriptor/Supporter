@@ -17,6 +17,8 @@ public:
 	FName PlaceId = TEXT("ouarzazate");
 	bool bNight = true;
 	bool bZombies = false;
+	/** 0 hold every checkpoint, 1 scout the places ahead, 2 guard the radio team, 3 air operations */
+	int32 FieldOp = 0;
 	/** With the squad on the ground instead of at the guns. */
 	bool bSquad = false;
 	/** 0 easy, 1 normal, 2 hard */

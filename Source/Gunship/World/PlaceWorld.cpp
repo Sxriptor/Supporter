@@ -67,6 +67,11 @@ float APlaceWorld::GetExtent() const
 	return Built ? static_cast<float>(Built->Data.Extent) : Super::GetExtent();
 }
 
+bool APlaceWorld::WaterSurface(const FVector& At, double& Z) const
+{
+	return IsReady() && Built && Built->Grid.WaterSurface(Built->Data, FVector2D(At), Z);
+}
+
 float APlaceWorld::GroundZ(double X, double Y) const
 {
 	return Built ? static_cast<float>(Built->Data.GroundZ(X, Y)) : 0.f;

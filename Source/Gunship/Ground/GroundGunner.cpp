@@ -308,7 +308,7 @@ void AGroundGunner::CoverSquad(float Dt)
 			continue;
 		}
 		const FVector Place = Unit->GetActorLocation();
-		const bool bVehicle = Unit->Kind == EUnitKind::Technical || Unit->Kind == EUnitKind::Truck || Unit->Kind == EUnitKind::Armor;
+		const bool bVehicle = Unit->Kind == EUnitKind::Technical || Unit->Kind == EUnitKind::Truck || Unit->Kind == EUnitKind::Armor || Unit->Kind == EUnitKind::Dinghy;
 		const GroundGunnerLocal::FGunSpec& Spec = GroundGunnerLocal::Specs[bVehicle ? 1 : 0];
 		// Close ones are the player's. It leads nobody, so it stays well away from the squad
 		if (NearestFriend(Place) < Spec.Radius * 1.5 + Spec.Spread + 2200.0)

@@ -53,7 +53,8 @@ enum class EUnitKind : uint8
 	/** Takes several 40 mm hits. */
 	Armor,
 	/** The friendly pick-up at the end. */
-	Helicopter
+	Helicopter,
+	Dinghy
 };
 
 UENUM()

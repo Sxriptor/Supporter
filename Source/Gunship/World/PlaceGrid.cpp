@@ -9,6 +9,31 @@ int32 FPlaceGrid::IndexAt(const FVector2D& Where) const
 	return Row >= 0 && Column >= 0 && Row < Num && Column < Num ? Row * Num + Column : INDEX_NONE;
 }
 
+bool FPlaceGrid::WaterSurface(const FPlaceData& Data, const FVector2D& P, double& Z) const
+{
+	const int32 CellIndex = IndexAt(P);
+	if (CellIndex == INDEX_NONE || (Flags[CellIndex] & (Road | Footpath | InHouse))) return false;
+	const double Bed = Data.GroundZ(P.X, P.Y);
+	if (Data.bSea && Bed < Data.Sea)
+	{
+		Z = Data.Sea;
+		return true;
+	}
+	// Match the triangles draped by PlaceModels, including partially wet shoreline cells.
+	for (auto It = WaterTriangles.CreateConstKeyIterator((CellIndex / Num / 8) * Num + (CellIndex % Num) / 8); It; ++It)
+	{
+		const FVector2D* T = &Data.Water[It.Value()];
+		if (FVector2D::CrossProduct(T[1]-T[0], P-T[0]) >= 0.0 &&
+			FVector2D::CrossProduct(T[2]-T[1], P-T[1]) >= 0.0 &&
+			FVector2D::CrossProduct(T[0]-T[2], P-T[2]) >= 0.0)
+		{
+			Z = Bed + 5.0;
+			return true;
+		}
+	}
+	return false;
+}
+
 void FPlaceGrid::Raster(const FPlaceData& Data, int32 House)
 {
 	const FPlaceHouse& It = Data.Houses[House];
@@ -54,6 +79,7 @@ void FPlaceGrid::Build(const FPlaceData& Data)
 	Half = FMath::Min(Data.Extent + 20000.0, Data.Near.Half);
 	Num = FMath::FloorToInt32(Half * 2.0 / Cell);
 	Half = Num * Cell * 0.5;
+	WaterTriangles.Reset();
 	Flags.Init(0, Num * Num);
 	HouseOf.Init(INDEX_NONE, Num * Num);
 	Cost.SetNumZeroed(Num * Num);
@@ -90,6 +116,9 @@ void FPlaceGrid::Build(const FPlaceData& Data)
 		{
 			for (int32 Column = Column0; Column <= Column1; ++Column)
 			{
+				// One entry per 32 m block, even for triangles spanning thousands of cells.
+				if ((Row == Row0 || Row % 8 == 0) && (Column == Column0 || Column % 8 == 0))
+					WaterTriangles.Add((Row / 8) * Num + Column / 8, Corner);
 				const FVector2D P = MiddleOf(Row * Num + Column);
 				if (FVector2D::CrossProduct(B - A, P - A) >= 0.0 && FVector2D::CrossProduct(C - B, P - B) >= 0.0 && FVector2D::CrossProduct(A - C, P - C) >= 0.0)
 				{

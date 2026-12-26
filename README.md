@@ -73,6 +73,13 @@ The others choose PLAY ONLINE, type or paste that address and press Enter. In th
 
 To try it on one PC: `Tools\net.ps1 -HostArgs '-Place=outpost -Day -AutoFire' -GuestArgs '-AutoFire'`.
 
+## Missions and extras
+
+- MISSION in the menu: ESCORT (hold each checkpoint), EYES AHEAD (scout the marked places first), DEAD AIR (guard the radio team while it
+  sends), AIR OPS (a task of its own for gunship, helicopter and jet).
+- ENEMIES: MILITARY or ZOMBIES, always at night. Towns with water have patrol boats.
+- `[` and `]` open the helmet camera of a squad man on the left or right. The same key closes it.
+
 ## Play at your own address
 
 Choose PLAY AT YOUR ADDRESS in the menu, type street, town and country, press Enter. The game gets the streets and houses around it from

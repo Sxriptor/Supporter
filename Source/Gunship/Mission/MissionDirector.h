@@ -84,6 +84,20 @@ private:
 	void TickBriefing();
 	void TickMarch(float DeltaSeconds);
 	void TickHold();
+	void TickFieldOp(float DeltaSeconds);
+	enum class EFieldOp : uint8 { Standard, Scout, Relay, Air };
+	EFieldOp FieldOp = EFieldOp::Standard;
+	float FieldProgress = 0.f;
+	float FieldSample = 0.f;
+	int32 Reports = 0;
+	struct FAirReport
+	{
+		FVector Previous = FVector::ZeroVector;
+		bool bLocated = false;
+		float Work = 0.f;
+	};
+	TMap<TWeakObjectPtr<APlaneBase>, FAirReport> AirReports;
+	void SampleAirSite(const FVector& Site, float Step, int32 Quota);
 	void TickLanding();
 	void CallHelicopter();
 	void Win();

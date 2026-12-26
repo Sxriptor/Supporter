@@ -27,6 +27,8 @@ public:
 	void FetchPlace(FName Id);
 
 private:
+	TSharedPtr<class FSquadHelmet> Helmet;
+	void ToggleHelmet(FKey Key);
 	UFUNCTION(Server, Reliable) void ServerWish(uint8 Wish);
 	/** Send the next parts from this one on. */
 	UFUNCTION(Server, Reliable) void ServerPlace(int32 First);

@@ -88,6 +88,7 @@ void AAirFlight::Seek(const FAirCommand& I,float Dt)
 			Score = Dot;
 		}
 	}
+	Locked = Best;
 	LockText = FString::Printf(TEXT("KESTREL  %d%%  %s"),int32(Throttle*100),
 		SeekTime>0 ? TEXT("REARM") : Best ? TEXT("LOCK [MMB]") : TEXT("SEARCH"));
 	if (!I.bSeek || !Best || SeekTime>0) return;
