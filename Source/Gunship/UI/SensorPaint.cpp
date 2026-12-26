@@ -143,7 +143,7 @@ float FSensorPaint::Text(float X, float Y, const FString& Words, const FSlateFon
 	FSlateFontInfo Edged = Font;
 	if (bShadow)
 	{
-		Edged.OutlineSettings = FFontOutlineSettings(1, bNegative ? FLinearColor(1.f, 1.f, 1.f, 0.6f) : FLinearColor(0.f, 0.f, 0.f, 0.6f));
+		Edged.OutlineSettings = FFontOutlineSettings(1, bNegative ? FLinearColor(1.f, 1.f, 1.f, 0.2f) : FLinearColor(0.f, 0.f, 0.f, 0.6f));
 	}
 	FSlateDrawElement::MakeText(Out, Layer + 1, Geometry.ToPaintGeometry(Room, FSlateLayoutTransform(Scale, At * Scale)), Words, Edged, ESlateDrawEffect::None, Tint(Color));
 	return Room.X;

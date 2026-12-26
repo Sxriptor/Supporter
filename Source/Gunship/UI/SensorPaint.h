@@ -58,7 +58,8 @@ private:
 	FLinearColor Tint(const FLinearColor& Color) const
 	{
 		const FLinearColor Shown = bNegative ? FLinearColor(1.f - Color.R, 1.f - Color.G, 1.f - Color.B) : Color;
-		return Shown.CopyWithNewOpacity(Color.A * Opacity);
+		// Dark on light needs more weight than light on dark
+		return Shown.CopyWithNewOpacity((bNegative && Color.A > 0.5f ? FMath::Max(Color.A, 0.95f) : Color.A) * Opacity);
 	}
 
 	const FGeometry& Geometry;

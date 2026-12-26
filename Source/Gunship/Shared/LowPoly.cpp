@@ -170,6 +170,8 @@ UStaticMesh* FLowPoly::MakeStatic(FName Name) const
 
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), UStaticMesh::StaticClass(), Name), RF_Transient);
 	Mesh->GetStaticMaterials().Add(FStaticMaterial(LowPoly::GetMaterial(), Slot));
+	// Nothing here has textures to stream, but the engine complains if this was never filled in
+	Mesh->GetStaticMaterials()[0].UVChannelData = FMeshUVChannelInfo(1.f);
 #if WITH_EDITORONLY_DATA
 	Mesh->GetStaticMaterials()[0].ImportedMaterialSlotName = Slot;
 #endif

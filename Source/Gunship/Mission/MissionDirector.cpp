@@ -1172,7 +1172,11 @@ void AMissionDirector::Tour(float DeltaSeconds)
 	TourTime += DeltaSeconds;
 	++TourFrames;
 	UGunshipHub* Hub = GetHub();
-	TourWorst = FMath::Max(TourWorst, DeltaSeconds);
+	// Saving a picture takes a while itself, that is not the game
+	if (TourTime > TourShots * TourEvery + 1.f)
+	{
+		TourWorst = FMath::Max(TourWorst, DeltaSeconds);
+	}
 	if (TourShots < 12 && TourTime >= (TourShots + 1) * TourEvery)
 	{
 		++TourShots;
