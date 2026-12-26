@@ -46,6 +46,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> NightVision;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DayCamera;
 
+	/** The picture of the TV camera belongs to the plane only. */
+	bool bShownOnFoot = false;
 	EVision Shown = EVision::Day;
 	bool bShownNight = true;
 	float FitNear = 0.f;

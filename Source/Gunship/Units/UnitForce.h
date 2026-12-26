@@ -31,6 +31,11 @@ public:
 	virtual int32 CountAlive(ETeam Team) const override;
 	virtual void CallPickup(const FVector& Where) override;
 	virtual void ClearAll() override;
+	virtual void ShowRocket(const FVector& From, const FVector& To, float Speed) override;
+	virtual void ShowMissile(const FVector& From, APlaneBase* Prey, const FVector& PreyAt) override;
+
+	/** A guest's: takes in a unit that the host sent. */
+	void Adopt(AGroundUnit& Unit);
 
 	//~ For the units
 	UGunshipHub* GetHub() const;
@@ -87,6 +92,9 @@ private:
 		float SinceSmoke = 0.f;
 		ETeam Team = ETeam::Hostile;
 		TWeakObjectPtr<AActor> Shooter;
+		/** What a missile is after. A guest does not have the planes of others, only the place. */
+		TWeakObjectPtr<APlaneBase> Prey;
+		FVector PreyAt = FVector::ZeroVector;
 	};
 
 	struct FBit
@@ -112,6 +120,10 @@ private:
 	};
 
 	void HandleBlast(const FBlast& Blast);
+	/** One of the players' planes. */
+	APlaneBase* PickPrey();
+	void AddRocket(AActor* Shooter, ETeam Team, const FVector& From, const FVector& To, float FlySpeed);
+	bool bGuest = false;
 	bool HasRoom(ETeam Team) const;
 	AGroundUnit* Spawn(UClass* Class, EUnitKind Kind, ETeam Team, const FVector& Where);
 	/** A nearby open point if Where is in a house. False if there is none. */

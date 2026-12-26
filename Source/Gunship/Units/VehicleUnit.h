@@ -26,12 +26,17 @@ protected:
 	virtual void Dead(float Dt) override;
 	virtual void Die(const FBlast& Cause) override;
 	virtual void PathFailed() override;
+	virtual void Pack(FUnitState& Out) const override;
+	virtual void Unpack(const FUnitState& In) override;
+	virtual void Mime(float Dt) override;
 
 private:
 	void ThinkTruck(float Gap);
 	void PickGoal(const FVector& Enemy);
 	void GoTo(const FVector& Where);
 	void Drive(float Dt);
+	/** Wheels and dust. */
+	void RollAlong(float Dt);
 	void Fight(float Dt);
 	void SetWarmth(float Body, float Engine);
 
@@ -61,6 +66,7 @@ private:
 	float TopSpeed = 1300.f;
 	float WheelTurn = 0.f;
 	float TurretYaw = 0.f;
+	float WantTurret = 0.f;
 	float RiderIn = 0.f;
 	float LeavingFor = 0.f;
 	float AskIn = 0.f;

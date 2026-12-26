@@ -13,7 +13,11 @@ enum class EMenuPage : uint8
 	Settings,
 	Controls,
 	Pause,
-	End
+	End,
+	/** Host or join. */
+	Online,
+	/** Waits for an answer. */
+	Joining
 };
 
 enum class EMenuChoice : uint8
@@ -21,8 +25,13 @@ enum class EMenuChoice : uint8
 	/** Start with what is picked, also for "again". */
 	Play,
 	Resume,
+	/** Also with guests: they come along. */
 	MainMenu,
-	Quit
+	Quit,
+	/** Lets others in. */
+	Host,
+	/** Alone again. */
+	Leave
 };
 
 DECLARE_DELEGATE_OneParam(FOnMenuChoice, EMenuChoice);
@@ -43,6 +52,7 @@ public:
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(1920.0, 1080.0); }
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FReply OnKeyChar(const FGeometry& MyGeometry, const FCharacterEvent& InCharacterEvent) override;
 	virtual FReply OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
@@ -68,6 +78,8 @@ private:
 		/** Slider: 0 to 1. */
 		TFunction<float()> Part;
 		TFunction<void(float)> SetPart;
+		/** Text to type in: a letter, or 8 for backspace. */
+		TFunction<void(TCHAR)> Type;
 		bool bBig = false;
 	};
 
@@ -91,6 +103,8 @@ private:
 	void DrawControls(FSensorPaint& Pen) const;
 	void DrawPlaceCard(FSensorPaint& Pen) const;
 	void DrawResult(FSensorPaint& Pen) const;
+	void DrawOnline(FSensorPaint& Pen) const;
+	void Join();
 
 	TWeakObjectPtr<APlayerController> Player;
 	FOnMenuChoice OnChoice;
@@ -105,4 +119,7 @@ private:
 	double Opened = 0.0;
 	/** A level is being opened: no second press. */
 	bool bChosen = false;
+	/** In somebody else's game, or others may come into ours. */
+	bool bGuest = false;
+	bool bHosting = false;
 };

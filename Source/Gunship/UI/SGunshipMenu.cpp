@@ -5,10 +5,13 @@
 #include "GameFramework/PlayerController.h"
 #include "Gunship.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformTime.h"
 #include "InputCoreTypes.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Online/OnlineGame.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Shared/GunshipHub.h"
@@ -39,16 +42,35 @@ namespace MenuLocal
 		{TEXT("F"), TEXT("FLARES")},
 		{TEXT("M"), TEXT("MARKS ON THE SQUAD")},
 		{TEXT("ESC / P"), TEXT("PAUSE")}};
+	/** For the player on the ground. */
+	static const TCHAR* const SquadKeys[9][2] = {
+		{TEXT("W A S D / SPACE"), TEXT("WALK, JUMP")},
+		{TEXT("SHIFT / CTRL"), TEXT("RUN, CROUCH")},
+		{TEXT("LEFT BUTTON"), TEXT("FIRE")},
+		{TEXT("RIGHT BUTTON"), TEXT("AIM")},
+		{TEXT("R"), TEXT("RELOAD")},
+		{TEXT("N"), TEXT("NIGHT VISION")},
+		{TEXT("1 2 3 / WHEEL"), TEXT("CHOOSE THE GUNSHIP'S GUN")},
+		{TEXT("F"), TEXT("MARK A TARGET FOR IT")},
+		{TEXT("ESC / P"), TEXT("PAUSE")}};
 }
 
 void SGunshipMenu::Construct(const FArguments& InArgs)
 {
 	Player = InArgs._Player;
+	bGuest = UGunshipHub::IsGuest(Player.Get());
+	const UOnlineGame* Online = UOnlineGame::Get(Player.Get());
+	bHosting = Online && Online->IsHosting();
 	OnChoice = InArgs._OnChoice;
 	Root = InArgs._Page;
 	ForceVolatile(true);
 	FindPlaces();
 	OpenPage(Root);
+	if (Root == EMenuPage::Main && Online && !bGuest && (!Online->Problem.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("ShowOnline"))))
+	{
+		// Straight to where it says what went wrong
+		OpenPage(EMenuPage::Online);
+	}
 }
 
 void SGunshipMenu::FindPlaces()
@@ -169,7 +191,21 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 	switch (New)
 	{
 	case EMenuPage::Main:
+		if (bGuest)
+		{
+			Button(TEXT("SETTINGS"), [this] { OpenPage(EMenuPage::Settings); });
+			Button(TEXT("CONTROLS"), [this] { OpenPage(EMenuPage::Controls); });
+			Button(TEXT("LEAVE THE GAME"), [this] { Choose(EMenuChoice::Leave); });
+			break;
+		}
 		Button(TEXT("PLAY"), [this] { Choose(EMenuChoice::Play); }, true);
+		// Only in a build that has the ground player
+		if (IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")))
+		{
+			Choice(TEXT("ROLE"),
+				[Settings]() -> FString { return Settings.IsValid() && Settings->bSquad ? TEXT("SQUAD") : TEXT("GUNNER"); },
+				[Settings](int32) { if (Settings.IsValid()) { Settings->bSquad = !Settings->bSquad; } });
+		}
 		Choice(TEXT("PLACE"),
 			[this, Settings]() -> FString
 			{
@@ -194,9 +230,48 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 		Choice(TEXT("DIFFICULTY"),
 			[Settings]() -> FString { return MenuLocal::Levels[Settings.IsValid() ? FMath::Clamp(Settings->Difficulty, 0, 2) : 1]; },
 			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->Difficulty = (FMath::Clamp(Settings->Difficulty, 0, 2) + Way + 3) % 3; } });
+		Button(bHosting ? TEXT("ONLINE: OPEN") : TEXT("PLAY ONLINE"), [this] { OpenPage(EMenuPage::Online); });
 		Button(TEXT("SETTINGS"), [this] { OpenPage(EMenuPage::Settings); });
 		Button(TEXT("CONTROLS"), [this] { OpenPage(EMenuPage::Controls); });
 		Button(TEXT("QUIT"), [this] { Choose(EMenuChoice::Quit); });
+		break;
+
+	case EMenuPage::Online:
+		if (bHosting)
+		{
+			Button(TEXT("STOP HOSTING"), [this] { Choose(EMenuChoice::Leave); });
+			Button(TEXT("BACK"), [this] { GoBack(); });
+			break;
+		}
+		Button(TEXT("HOST A GAME"), [this] { Choose(EMenuChoice::Host); });
+		{
+			FRow& Row = Rows.AddDefaulted_GetRef();
+			Row.Label = TEXT("ADDRESS");
+			Row.Value = [Settings]() -> FString { return Settings.IsValid() ? Settings->LastAddress : FString(); };
+			Row.Press = [this] { Join(); };
+			Row.Type = [Settings](TCHAR Letter)
+			{
+				if (!Settings.IsValid())
+				{
+					return;
+				}
+				FString& Address = Settings->LastAddress;
+				if (Letter == 8)
+				{
+					Address.LeftChopInline(1);
+				}
+				else if (Address.Len() < 64 && (FChar::IsAlnum(Letter) || Letter == TEXT('.') || Letter == TEXT(':') || Letter == TEXT('-')))
+				{
+					Address.AppendChar(Letter);
+				}
+			};
+		}
+		Button(TEXT("JOIN"), [this] { Join(); });
+		Button(TEXT("BACK"), [this] { GoBack(); });
+		break;
+
+	case EMenuPage::Joining:
+		Button(TEXT("CANCEL"), [this] { GoBack(); });
 		break;
 
 	case EMenuPage::Settings:
@@ -217,28 +292,61 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 
 	case EMenuPage::Pause:
 		Button(TEXT("RESUME"), [this] { Choose(EMenuChoice::Resume); }, true);
-		Button(TEXT("RESTART"), [this] { Choose(EMenuChoice::Play); });
+		if (!bGuest)
+		{
+			Button(TEXT("RESTART"), [this] { Choose(EMenuChoice::Play); });
+		}
 		Button(TEXT("SETTINGS"), [this] { OpenPage(EMenuPage::Settings); });
 		Button(TEXT("CONTROLS"), [this] { OpenPage(EMenuPage::Controls); });
-		Button(TEXT("MAIN MENU"), [this] { Choose(EMenuChoice::MainMenu); });
+		Button(bGuest ? TEXT("LEAVE THE GAME") : TEXT("MAIN MENU"), [this] { Choose(bGuest ? EMenuChoice::Leave : EMenuChoice::MainMenu); });
 		break;
 
 	case EMenuPage::End:
+		if (bGuest)
+		{
+			Button(TEXT("LEAVE THE GAME"), [this] { Choose(EMenuChoice::Leave); });
+			break;
+		}
 		Button(TEXT("AGAIN"), [this] { Choose(EMenuChoice::Play); }, true);
 		Button(TEXT("MAIN MENU"), [this] { Choose(EMenuChoice::MainMenu); });
 		break;
 	}
 
 	// Coming back: stand on the row that led there
-	if (Old == EMenuPage::Settings || Old == EMenuPage::Controls)
+	if (Old == EMenuPage::Settings || Old == EMenuPage::Controls || (Old == EMenuPage::Online && New == EMenuPage::Main))
 	{
-		const FString From = Old == EMenuPage::Settings ? TEXT("SETTINGS") : TEXT("CONTROLS");
+		const FString From = Old == EMenuPage::Settings ? TEXT("SETTINGS") : Old == EMenuPage::Controls ? TEXT("CONTROLS") : bHosting ? TEXT("ONLINE: OPEN") : TEXT("PLAY ONLINE");
 		Picked = FMath::Max(Rows.IndexOfByPredicate([&From](const FRow& Row) { return Row.Label == From; }), 0);
+	}
+}
+
+void SGunshipMenu::Join()
+{
+	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
+	UOnlineGame* Online = UOnlineGame::Get(Player.Get());
+	Save();
+	if (Settings && Online && Online->Join(Settings->LastAddress))
+	{
+		OpenPage(EMenuPage::Joining);
 	}
 }
 
 void SGunshipMenu::GoBack()
 {
+	UOnlineGame* Online = UOnlineGame::Get(Player.Get());
+	if (Page == EMenuPage::Joining)
+	{
+		if (Online)
+		{
+			Online->CancelJoin();
+		}
+		OpenPage(EMenuPage::Online);
+		return;
+	}
+	if (Page == EMenuPage::Online && Online)
+	{
+		Online->Problem.Reset();
+	}
 	if (Page != Root)
 	{
 		Save();
@@ -258,6 +366,12 @@ void SGunshipMenu::Choose(EMenuChoice What)
 	}
 	bChosen = true;
 	Save();
+	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
+	IConsoleVariable* Role = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground"));
+	if (What == EMenuChoice::Play && Settings && Role)
+	{
+		Role->Set(Settings->bSquad ? 1 : 0, ECVF_SetByCode);
+	}
 	// May take this widget off the screen: nothing may come after it
 	OnChoice.ExecuteIfBound(What);
 }
@@ -324,6 +438,24 @@ FReply SGunshipMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InK
 {
 	const FKey Key = InKeyEvent.GetKey();
 	const int32 Count = FMath::Max(Rows.Num(), 1);
+	if (Rows.IsValidIndex(Picked) && Rows[Picked].Type)
+	{
+		// Letters are letters here
+		if (Key == EKeys::V && InKeyEvent.IsControlDown())
+		{
+			FString Pasted;
+			FPlatformApplicationMisc::ClipboardPaste(Pasted);
+			for (const TCHAR Letter : Pasted.Left(64))
+			{
+				Rows[Picked].Type(Letter);
+			}
+			return FReply::Handled();
+		}
+		if (Key != EKeys::Up && Key != EKeys::Down && Key != EKeys::Enter && Key != EKeys::Escape)
+		{
+			return FReply::Unhandled();
+		}
+	}
 	if (Key == EKeys::Up || Key == EKeys::W)
 	{
 		Pick((Picked + Count - 1) % Count);
@@ -359,6 +491,16 @@ FReply SGunshipMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InK
 		return FReply::Unhandled();
 	}
 	return FReply::Handled();
+}
+
+FReply SGunshipMenu::OnKeyChar(const FGeometry& MyGeometry, const FCharacterEvent& InCharacterEvent)
+{
+	if (Rows.IsValidIndex(Picked) && Rows[Picked].Type && !InCharacterEvent.IsControlDown())
+	{
+		Rows[Picked].Type(InCharacterEvent.GetCharacter());
+		return FReply::Handled();
+	}
+	return FReply::Unhandled();
 }
 
 FReply SGunshipMenu::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
@@ -409,7 +551,7 @@ FReply SGunshipMenu::OnMouseButtonDown(const FGeometry& MyGeometry, const FPoint
 				const float X = Point.X - MenuLocal::RowsX - MenuLocal::ValueX;
 				StepRow(Row, X > -20.f && X < 40.f ? -1 : 1);
 			}
-			else
+			else if (!Rows[Row].Type)
 			{
 				PressRow(Row);
 				// The menu may be closed by now, then the game has the focus
@@ -451,6 +593,10 @@ float SGunshipMenu::RowTop(int32 Row) const
 	else if (Page == EMenuPage::End)
 	{
 		Top = 720.f;
+	}
+	else if (Page == EMenuPage::Online)
+	{
+		Top = 660.f;
 	}
 	for (int32 Index = 0; Index < Row; ++Index)
 	{
@@ -502,8 +648,24 @@ int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	}
 	else if (Page == EMenuPage::Pause)
 	{
-		Title = TEXT("PAUSED");
-		Under = TEXT("HOLDING THE ORBIT");
+		const bool bAlone = !bGuest && !bHosting;
+		Title = bAlone ? TEXT("PAUSED") : TEXT("MENU");
+		Under = bAlone ? TEXT("HOLDING THE ORBIT") : TEXT("THE OTHERS PLAY ON");
+	}
+	else if (Page == EMenuPage::Online)
+	{
+		Title = TEXT("ONLINE");
+		Under = TEXT("COVER THE SQUAD TOGETHER, UP TO FOUR PLANES");
+	}
+	else if (Page == EMenuPage::Joining)
+	{
+		Title = TEXT("CONNECTING");
+		Under = TEXT("WAITING FOR AN ANSWER");
+	}
+	else if (Page == EMenuPage::Main && bGuest)
+	{
+		Title = TEXT("CONNECTED");
+		Under = TEXT("WAITING FOR THE HOST TO START");
 	}
 	else if (Page == EMenuPage::End)
 	{
@@ -534,7 +696,11 @@ int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	{
 		DrawResult(Pen);
 	}
-	else if (Page == EMenuPage::Main)
+	else if (Page == EMenuPage::Online)
+	{
+		DrawOnline(Pen);
+	}
+	else if (Page == EMenuPage::Main && !bGuest)
 	{
 		DrawPlaceCard(Pen);
 	}
@@ -594,6 +760,14 @@ void SGunshipMenu::DrawRows(FSensorPaint& Pen) const
 			Pen.Text(RowsX + RowsW - 20.f, Middle - FSensorPaint::Measure(Value, Font).Y * 0.5f, Value, Font, 1.f, Color);
 			continue;
 		}
+		if (Item.Type)
+		{
+			// A blinking end while it is picked
+			const bool bEnd = bPicked && FMath::Fmod(FPlatformTime::Seconds(), 1.0) < 0.5;
+			const FString Typed = Value.IsEmpty() && !bPicked ? TEXT("TYPE OR PASTE IT") : Value + (bEnd ? TEXT("_") : TEXT(""));
+			Pen.Text(X, Middle - FSensorPaint::Measure(TEXT("0"), Font).Y * 0.5f, Typed, Value.Len() > 22 ? FSensorPaint::Mono(8.f, 0) : FSensorPaint::Mono(16.f, 0), 0.f, Value.IsEmpty() && !bPicked ? Soft : Color);
+			continue;
+		}
 		// Long names of places get smaller letters instead of running out
 		const float Right = RowsX + RowsW - 24.f;
 		float Points = 16.f;
@@ -613,13 +787,52 @@ void SGunshipMenu::DrawControls(FSensorPaint& Pen) const
 {
 	using namespace MenuLocal;
 	const FSlateFontInfo Font = FSensorPaint::Mono(14.f, 50);
+	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
+	const auto& Shown = Settings && Settings->bSquad && IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")) ? SquadKeys : Keys;
 	float Y = 370.f;
 	for (int32 Line = 0; Line < 9; ++Line)
 	{
-		Pen.Text(RowsX, Y, Keys[Line][0], Font, 0.f, Bright);
-		Pen.Text(RowsX + ValueX, Y, Keys[Line][1], Font, 0.f, Soft);
+		Pen.Text(RowsX, Y, Shown[Line][0], Font, 0.f, Bright);
+		Pen.Text(RowsX + ValueX, Y, Shown[Line][1], Font, 0.f, Soft);
 		Pen.Box(RowsX, Y + 30.f, RowsW, 1.f, Faint);
 		Y += 40.f;
+	}
+}
+
+void SGunshipMenu::DrawOnline(FSensorPaint& Pen) const
+{
+	using namespace MenuLocal;
+	const UOnlineGame* Online = UOnlineGame::Get(Player.Get());
+	if (!Online)
+	{
+		return;
+	}
+	TArray<FString> Lines;
+	if (bHosting)
+	{
+		const int32 Guests = Online->CountGuests();
+		Lines.Add(FString::Printf(TEXT("GUESTS HERE: %d"), Guests));
+		Lines.Add(TEXT("BACK, THEN PLAY: EVERYBODY STARTS TOGETHER."));
+		Lines.Add(TEXT("GUESTS CAN ALSO COME IN DURING A MISSION."));
+		Lines.Add(FString::Printf(TEXT("SAME HOUSE: THEY JOIN %s"), *Online->GetHomeAddress()));
+		Lines.Add(TEXT("INTERNET: THEY JOIN YOUR PUBLIC ADDRESS."));
+	}
+	else
+	{
+		Lines.Add(TEXT("HOST: FORWARD UDP PORT 7777 ON YOUR ROUTER"));
+		Lines.Add(TEXT("TO THIS PC, AND LET THE GAME THROUGH THE FIREWALL."));
+		Lines.Add(FString::Printf(TEXT("THIS PC IS %s"), *Online->GetHomeAddress()));
+		Lines.Add(TEXT("JOIN: TYPE THE ADDRESS OF THE HOST, PRESS ENTER."));
+	}
+	float Y = 370.f;
+	for (const FString& Line : Lines)
+	{
+		Pen.Text(RowsX, Y, Line, FSensorPaint::Mono(12.f, 40), 0.f, Soft);
+		Y += 36.f;
+	}
+	if (!Online->Problem.IsEmpty())
+	{
+		Pen.Text(RowsX, 590.f, Online->Problem, FSensorPaint::Bold(15.f, 60), 0.f, Bright);
 	}
 }
 

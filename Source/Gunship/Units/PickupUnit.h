@@ -19,8 +19,10 @@ public:
 
 protected:
 	virtual void Live(float Dt) override;
+	virtual void Mime(float Dt) override { TurnRotors(Dt); }
 
 private:
+	void TurnRotors(float Dt);
 	void FlyIn(float Dt);
 	void Board(float Dt);
 	void FlyOff(float Dt);

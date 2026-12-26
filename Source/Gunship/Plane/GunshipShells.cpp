@@ -50,12 +50,12 @@ void UGunshipShells::Setup(UInstancedStaticMeshComponent* InGlow)
 	Glow->AddInstances(Places, false, true, false);
 }
 
-void UGunshipShells::Fire(const FGunshipShell& Shell)
+void UGunshipShells::Fire(const FGunshipShell& Shell, float Head)
 {
 	FGunshipShell& New = Shells.Add_GetRef(Shell);
 	New.Flight = FMath::Max(New.Flight, 0.05f);
-	New.Age = 0.f;
-	New.Last = New.From;
+	New.Age = FMath::Clamp(Head, 0.f, New.Flight * 0.5f);
+	New.Last = New.At(New.Age);
 }
 
 void UGunshipShells::DropFlare(const FVector& Where, const FVector& Velocity, float Seconds)
@@ -133,7 +133,8 @@ void UGunshipShells::Step(float DeltaSeconds, const FVector& Camera, float HalfW
 
 	Draw(Camera, HalfWidth);
 
-	if (UGunshipHub* Hub = UGunshipHub::Get(this))
+	// A guest's rounds are only for the eye: the host has the same ones and says what they did
+	if (UGunshipHub* Hub = UGunshipHub::IsGuest(this) ? nullptr : UGunshipHub::Get(this))
 	{
 		for (const FBlast& Blast : Blasts)
 		{

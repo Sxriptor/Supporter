@@ -3,7 +3,10 @@
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/LowPoly.h"
 #include "Units/UnitForce.h"
@@ -11,6 +14,11 @@
 AGroundUnit::AGroundUnit()
 {
 	PrimaryActorTick.bCanEverTick = false;
+	bReplicates = true;
+	// From up there all of it is in sight
+	bAlwaysRelevant = true;
+	SetReplicateMovement(false);
+	SetNetUpdateFrequency(12.f);
 	Base = CreateDefaultSubobject<USceneComponent>(TEXT("Base"));
 	SetRootComponent(Base);
 	Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
@@ -30,6 +38,7 @@ void AGroundUnit::Setup(AUnitForce& InForce, EUnitKind InKind, ETeam InTeam, int
 	Kind = InKind;
 	Team = InTeam;
 	Number = InNumber;
+	Identity = {InKind, InTeam, InNumber};
 	Yaw = static_cast<float>(GetActorRotation().Yaw);
 	// Staggered, so that a wave does not think in the same frame
 	ThinkIn = Roll(0.f, 0.3f);
@@ -68,6 +77,11 @@ void AGroundUnit::Step(float Dt)
 		return;
 	}
 	Clock += Dt;
+	if (bMime && bAlive)
+	{
+		Follow(Dt);
+		return;
+	}
 	if (!bAlive)
 	{
 		DeadFor += Dt;
@@ -87,6 +101,134 @@ void AGroundUnit::Step(float Dt)
 	{
 		Live(Dt);
 	}
+	Share();
+}
+
+// ---------------------------------------------------------------- online
+
+void AGroundUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(AGroundUnit, Identity, COND_InitialOnly);
+	DOREPLIFETIME(AGroundUnit, State);
+	DOREPLIFETIME(AGroundUnit, Death);
+}
+
+void AGroundUnit::BeginPlay()
+{
+	Super::BeginPlay();
+	// If the force is not there yet, it looks for us when it is
+	const UGunshipHub* Hub = HasAuthority() ? nullptr : UGunshipHub::Get(this);
+	if (AUnitForce* Here = Hub ? Cast<AUnitForce>(Hub->Force.Get()) : nullptr)
+	{
+		Here->Adopt(*this);
+	}
+}
+
+void AGroundUnit::Adopt(AUnitForce& InForce)
+{
+	bMime = true;
+	Setup(InForce, Identity.Kind, Identity.Team, Identity.Number);
+	if (State.Health > 0 && !State.At.IsZero())
+	{
+		OnRep_State();
+		// From the first state there is nowhere to glide from
+		Since = Span;
+	}
+	if (Death.bDead)
+	{
+		// Dead before we came: lie down, but do not tell anybody
+		FBlast Cause;
+		Cause.Radius = 1.f;
+		Cause.Location = GetActorLocation();
+		bAlive = false;
+		Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Die(Cause);
+	}
+}
+
+void AGroundUnit::Share()
+{
+	if (GetNetMode() == NM_Standalone)
+	{
+		return;
+	}
+	const FRotator Turn = GetActorRotation();
+	State.At = GetActorLocation();
+	State.Pitch = FRotator::CompressAxisToShort(Turn.Pitch);
+	State.Yaw = FRotator::CompressAxisToShort(Turn.Yaw);
+	State.Roll = FRotator::CompressAxisToShort(Turn.Roll);
+	State.Speed = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Speed / 16.f), 0, 255));
+	State.Health = static_cast<uint8>(FMath::Clamp(FMath::CeilToInt32(GetHealth() * 255.f), 0, 255));
+	State.Flags = 0;
+	Pack(State);
+}
+
+void AGroundUnit::OnRep_State()
+{
+	if (!Force || !bAlive)
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	// Standing ones send nothing, so a long gap means nothing
+	Span = FMath::Clamp(static_cast<float>(Now - LastState), 0.07f, 0.2f);
+	LastState = Now;
+	Since = 0.f;
+	ShownAt = GetActorLocation();
+	ShownTurn = GetActorQuat();
+	if (FVector::DistSquared(ShownAt, State.At) > FMath::Square(4000.0))
+	{
+		Since = Span;
+	}
+	Speed = State.Speed * 16.f;
+	Health = MaxHealth * State.Health / 255.f;
+	Unpack(State);
+}
+
+void AGroundUnit::Follow(float Dt)
+{
+	Since += Dt;
+	const float Part = FMath::Clamp(Since / Span, 0.f, 1.f);
+	const FRotator Turn(FRotator::DecompressAxisFromShort(State.Pitch), FRotator::DecompressAxisFromShort(State.Yaw), FRotator::DecompressAxisFromShort(State.Roll));
+	const FQuat Now = FQuat::Slerp(ShownTurn, Turn.Quaternion(), Part);
+	SetActorLocationAndRotation(FMath::Lerp(ShownAt, FVector(State.At), static_cast<double>(Part)), Now);
+	Yaw = static_cast<float>(Now.Rotator().Yaw);
+	Mime(Dt);
+}
+
+void AGroundUnit::OnRep_Death()
+{
+	if (!Force || !Death.bDead || !bAlive || bGone)
+	{
+		return;
+	}
+	FBlast Cause;
+	Cause.Location = Death.At;
+	Cause.Radius = Death.Radius;
+	Cause.Weapon = Death.Weapon;
+	Cause.Team = Death.Team;
+	Cause.bByPlayer = Death.bByPlayer;
+	bAlive = false;
+	Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Die(Cause);
+	if (UGunshipHub* Hub = UGunshipHub::Get(this))
+	{
+		Hub->OnUnitKilled.Broadcast(this, Cause);
+	}
+}
+
+float AGroundUnit::TakeDamage(float Damage, const FDamageEvent& Event, AController* By, AActor* Causer)
+{
+	FBlast Cause;
+	Cause.Location = GetChest();
+	Cause.Radius = 1.f;
+	Cause.Damage = Damage;
+	Cause.Weapon = EGunWeapon::Ground;
+	Cause.Team = ETeam::Friendly;
+	Cause.bByPlayer = true;
+	Hurt(Damage, Cause);
+	return Damage;
 }
 
 FVector AGroundUnit::GetChest() const
@@ -120,7 +262,7 @@ void AGroundUnit::TakeBlast(const FBlast& Blast)
 
 void AGroundUnit::Hurt(float Damage, const FBlast& Cause)
 {
-	if (!bAlive || bGone || Damage <= 0.f)
+	if (!bAlive || bGone || bMime || Damage <= 0.f)
 	{
 		return;
 	}
@@ -132,6 +274,13 @@ void AGroundUnit::Hurt(float Damage, const FBlast& Cause)
 	bAlive = false;
 	DropPath();
 	Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Death.bDead = true;
+	Death.bByPlayer = Cause.bByPlayer;
+	Death.Team = Cause.Team;
+	Death.Weapon = Cause.Weapon;
+	Death.Radius = Cause.Radius;
+	Death.At = Cause.Location;
+	ForceNetUpdate();
 	Die(Cause);
 	if (UGunshipHub* Hub = UGunshipHub::Get(this))
 	{

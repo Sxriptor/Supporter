@@ -14,6 +14,9 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnVision, EVision);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlace, const FVector&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnWhat, FName);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnTank, const FTankHurt&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnRound, const FGunRound&);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnRocket, const FVector& /*From*/, const FVector& /*To*/, float /*Speed*/);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnHouse, int32 /*Index*/, uint8 /*Damage*/);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnCaption, const FText& /*Speaker*/, const FText& /*Words*/, float /*Seconds*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPhase, EMissionPhase);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPickup, bool /*bLeft: false when it landed, true when it flew off with the squad*/);
@@ -26,10 +29,17 @@ class UGunshipHub : public UWorldSubsystem
 
 public:
 	static UGunshipHub* Get(const UObject* Context);
+	/** The player at this screen is down there with the squad instead of at the plane's camera. For pictures and sounds only. */
+	static bool IsOnFoot(const UObject* Context);
+	/** A guest in somebody else's game: shows things, decides nothing. */
+	static bool IsGuest(const UObject* Context);
 
 	//~ Set by the things themselves in BeginPlay. May be null at any time.
 	UPROPERTY() TObjectPtr<APlaceBase> Place;
+	/** The one of the player at this screen. */
 	UPROPERTY() TObjectPtr<APlaneBase> Plane;
+	/** Of all players, that one too. Only the host has them all. */
+	UPROPERTY() TArray<TObjectPtr<APlaneBase>> Planes;
 	UPROPERTY() TObjectPtr<AForceBase> Force;
 
 	//~ Mission state: written by Mission/ only (through SetPhase and friends), read by all
@@ -48,6 +58,9 @@ public:
 	/** Why it was lost. */
 	FText EndReason;
 
+	/** Whom the last missile is after, set just before OnMissile. */
+	TWeakObjectPtr<AActor> MissilePrey;
+
 	//~ Events
 	FOnHubEvent OnPlaceReady;
 	/** Use Explode() to send it. */
@@ -65,6 +78,10 @@ public:
 	/** Launched at the plane from here. */
 	FOnPlace OnMissile;
 	FOnHubEvent OnFlares;
+	//~ For the online link: every round of every plane, rockets on the ground, houses that look different now
+	FOnRound OnRound;
+	FOnRocket OnRocket;
+	FOnHouse OnHouse;
 	/** Say something on the radio by line id, see Docs/RADIO.md. Audio/ plays it and sends OnCaption. */
 	FOnWhat OnRadio;
 	FOnCaption OnCaption;

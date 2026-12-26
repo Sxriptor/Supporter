@@ -129,7 +129,8 @@ int32 SGunshipHud::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeom
 		DrawLoading(Pen);
 		return Pen.GetLayer();
 	}
-	if (Hub->Phase == EMissionPhase::Menu)
+	// The gun camera's display. On the ground there is another one
+	if (Hub->Phase == EMissionPhase::Menu || UGunshipHub::IsOnFoot(Controller))
 	{
 		return LayerId;
 	}

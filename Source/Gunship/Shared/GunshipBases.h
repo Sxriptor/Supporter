@@ -27,6 +27,8 @@ public:
 	virtual bool IsOpen(const FVector& Where) const { return true; }
 	/** Open ground between these distances from Near, reachable from the middle of the town. */
 	virtual bool FindOpenPoint(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutPoint) const { return false; }
+	/** Online, for a guest: the host says what a house looks like now (0 whole to 3 rubble). Loud: with dust and noise. */
+	virtual void SetHouse(int32 Index, uint8 Damage, bool bLoud) {}
 	/** The nearest fuel tank that still stands: its middle, on the ground. */
 	virtual bool FindFuelTank(const FVector& Near, FVector& OutPoint) const { return false; }
 	/** The same on a road. */
@@ -50,6 +52,8 @@ public:
 	virtual void TakeMissileHit() {}
 	/** True for a few seconds after flares went out: missiles in the air lose the plane. */
 	virtual bool AreFlaresOut() const { return false; }
+	/** Another player's round, only to look at. */
+	virtual void ShowRound(const FGunRound& Round) {}
 };
 
 /** Anybody or anything alive on the ground. Real classes in Units/. */
@@ -88,4 +92,7 @@ public:
 	/** The pick-up lands at Where, waits until every living friendly soldier is in, leaves. Broadcasts OnPickup. */
 	virtual void CallPickup(const FVector& Where) {}
 	virtual void ClearAll() {}
+	//~ Online, for a guest: what flies over there, only to look at. No prey: after somebody else, who was at PreyAt
+	virtual void ShowRocket(const FVector& From, const FVector& To, float Speed) {}
+	virtual void ShowMissile(const FVector& From, APlaneBase* Prey, const FVector& PreyAt) {}
 };

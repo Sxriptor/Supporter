@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/NetSerialization.h"
 #include "Shared/GunshipBases.h"
 #include "GunshipPawn.generated.h"
 
@@ -8,6 +9,32 @@ class UCameraComponent;
 class UGunshipShells;
 class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
+struct FGunshipShell;
+
+/** One round on its way from a guest to the host. */
+USTRUCT()
+struct FSentRound
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FVector_NetQuantize From = FVector::ZeroVector;
+	UPROPERTY() FVector_NetQuantize To = FVector::ZeroVector;
+	UPROPERTY() uint8 Gun = 0;
+	UPROPERTY() bool bBurstAtTo = false;
+};
+
+/** Keeps the circle of a guest's plane the same on both sides. */
+USTRUCT()
+struct FSentOrbit
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FVector_NetQuantize Center = FVector::ZeroVector;
+	UPROPERTY() FVector_NetQuantize Wanted = FVector::ZeroVector;
+	UPROPERTY() float Angle = 0.f;
+	/** 0 until the host filled it in. */
+	UPROPERTY() uint8 Count = 0;
+};
 
 /** The plane and its gunner: circles the town and shows the sensor camera on its left side. */
 UCLASS()
@@ -19,7 +46,9 @@ public:
 	AGunshipPawn();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 
 	//~ APlaneBase
@@ -29,6 +58,10 @@ public:
 	virtual void SetVision(EVision New) override;
 	virtual void TakeMissileHit() override;
 	virtual bool AreFlaresOut() const override;
+	virtual void ShowRound(const FGunRound& Round) override;
+
+	/** Half a circle away from the first plane, for the second player and so on. */
+	void TakeSeat(int32 Seat);
 
 private:
 	struct FGunState
@@ -49,6 +82,28 @@ private:
 	void Aim(float DeltaSeconds);
 	void PlaceCamera(float DeltaSeconds);
 	void Shoot(float DeltaSeconds);
+
+	//~ Online. The gunner's own machine aims, loads and flies; the host flies along and decides what is hit
+	/** This is the host's copy of a guest's plane. */
+	bool IsForGuest() const;
+	int32 GetPlayerNumber() const;
+	static FGunshipShell MakeShell(const FGunRound& Round);
+	void TickForGuest(float DeltaSeconds);
+	void SendOrbit();
+	UFUNCTION(Server, Reliable) void ServerFire(const TArray<FSentRound>& Rounds);
+	UFUNCTION(Server, Reliable) void ServerFlare();
+	UFUNCTION() void OnRep_Orbit();
+	UFUNCTION() void OnRep_Control();
+	UFUNCTION() void OnRep_Hull();
+
+	UPROPERTY(ReplicatedUsing = OnRep_Orbit) FSentOrbit SentOrbit;
+	UPROPERTY(ReplicatedUsing = OnRep_Control) bool bSentControl = false;
+	UPROPERTY(ReplicatedUsing = OnRep_Hull) float SentHull = 1.f;
+	TArray<FSentRound> ToSend;
+	float OrbitIn = 0.f;
+	/** Radians the circle is behind, caught up slowly. */
+	double AngleOff = 0.0;
+	bool bOrbitKnown = false;
 
 	void FireRound();
 	void ChooseGun(int32 Index);

@@ -44,6 +44,22 @@ Close the Unreal editor before you build. If Unreal is not in `C:\Program Files\
 
 Friendly soldiers wear a strobe that blinks once a second. If it blinks, do not shoot it.
 
+## Play with friends
+
+Up to four players, each with a plane of their own, over the same squad. If one plane is shot down, the mission is lost.
+Everybody needs the same version of the game.
+
+The host:
+
+1. On the router, forwards **UDP port 7777** to their PC. The game shows the address of the PC under PLAY ONLINE.
+2. Lets the game through the Windows firewall when it asks.
+3. Chooses PLAY ONLINE, HOST A GAME, then goes back, picks a place and presses PLAY. Friends can come in before or during a mission.
+4. Gives friends their public IP address. Only give it to people you trust, and remove the forward when you no longer play.
+
+The others choose PLAY ONLINE, type or paste that address and press Enter. In the same house they use the address of the PC instead.
+
+To try it on one PC: `Tools\net.ps1 -HostArgs '-Place=outpost -Day -AutoFire' -GuestArgs '-AutoFire'`.
+
 ## Add a real town
 
 With Node 18 or newer, one line adds almost any place on Earth:

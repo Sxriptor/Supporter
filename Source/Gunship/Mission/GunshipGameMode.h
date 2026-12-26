@@ -16,13 +16,17 @@ public:
 	AGunshipGameMode();
 
 	virtual void StartPlay() override;
+	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 	/** Nobody walks around here: the plane is the only pawn and StartPlay hands it over. */
 	virtual void RestartPlayer(AController* NewPlayer) override {}
 
 private:
-	AActor* SpawnByName(const TCHAR* Name);
 	void HandOverPlane();
+	/** Guests fly planes of their own. */
+	void SeatGuest(APlayerController& Guest);
+	/** -Host and -Join=, for tests. True if another level is on its way. */
+	bool GoOnline();
 	void OnPlaceReady();
 	void Begin();
 

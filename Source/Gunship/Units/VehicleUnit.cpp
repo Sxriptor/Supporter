@@ -301,7 +301,12 @@ void AVehicleUnit::Drive(float Dt)
 	Tilt = FMath::QInterpTo(Tilt, WantTilt, Dt, 9.f);
 	Here.Z = FMath::FInterpTo(Here.Z, (Front.Z + Rear.Z + Left.Z + Outer.Z) * 0.25, static_cast<double>(Dt), 12.0);
 	SetActorLocationAndRotation(Here, Tilt);
+	RollAlong(Dt);
+}
 
+void AVehicleUnit::RollAlong(float Dt)
+{
+	const FVector Here = GetActorLocation(), Ahead = Tilt.GetForwardVector();
 	if (AxleFront && AxleRear && Speed > 1.f)
 	{
 		WheelTurn = FMath::Fmod(WheelTurn - Speed * Dt / 44.f * 57.3f, 360.f);
@@ -317,6 +322,37 @@ void AVehicleUnit::Drive(float Dt)
 			PuffIn = 0.3f;
 			GetForce().PuffSmoke(Here - Ahead * HalfSize.X + FVector(0, 0, 30), FVector(0, 0, 90), Roll(1.2f, 2.f), 1.f);
 		}
+	}
+}
+
+void AVehicleUnit::Pack(FUnitState& Out) const
+{
+	Out.Turret = FRotator::CompressAxisToShort(TurretYaw);
+	Out.Flags = Riders > 0 ? 1 : 0;
+}
+
+void AVehicleUnit::Unpack(const FUnitState& In)
+{
+	Riders = In.Flags & 1;
+	if (Riders > 0 && !RidersPart)
+	{
+		RidersPart = AddPart(Base, UnitModels::TruckRiders(), FVector::ZeroVector, 0.8f, false);
+	}
+	if (RidersPart)
+	{
+		RidersPart->SetVisibility(Riders > 0);
+	}
+	WantTurret = static_cast<float>(FRotator::DecompressAxisFromShort(In.Turret));
+}
+
+void AVehicleUnit::Mime(float Dt)
+{
+	Tilt = GetActorQuat();
+	RollAlong(Dt);
+	TurretYaw = FMath::FixedTurn(TurretYaw, WantTurret, 200.f * Dt);
+	if (TurretPart)
+	{
+		TurretPart->SetRelativeRotation(FRotator(0.f, TurretYaw, 0.f));
 	}
 }
 

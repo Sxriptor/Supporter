@@ -35,6 +35,7 @@ public:
 
 	//~ APlaceBase
 	virtual void LoadPlace(FName Id) override;
+	virtual void SetHouse(int32 Index, uint8 Damage, bool bLoud) override;
 	virtual bool IsReady() const override { return Step == EStep::Ready; }
 	virtual FText GetPlaceName() const override { return PlaceName; }
 	virtual float GetExtent() const override;

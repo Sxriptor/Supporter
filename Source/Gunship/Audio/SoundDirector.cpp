@@ -2,8 +2,10 @@
 
 #include "AudioDevice.h"
 #include "Audio/GameAudio.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Gunship.h"
 #include "Shared/GunshipBases.h"
 #include "Shared/GunshipHub.h"
@@ -344,7 +346,8 @@ void ASoundDirector::StopLoop(TObjectPtr<UAudioComponent>& Loop, float Seconds)
 void ASoundDirector::UpdateLevels(float DeltaSeconds)
 {
 	Duck = FMath::FInterpTo(Duck, RadioState == ERadioState::Talking ? 0.5f : 1.f, DeltaSeconds, 7.f);
-	const float Outside = Duck * (bInMenu ? 0.4f : 1.f);
+	// From the ground it is a hum far up
+	const float Outside = Duck * (bInMenu ? 0.4f : 1.f) * (UGunshipHub::IsOnFoot(this) ? 0.1f : 1.f);
 	if (IsValid(PlaneLoop))
 	{
 		PlaneLoop->SetVolumeMultiplier(SoundDirectorPrivate::PlaneVolume * Outside);
@@ -374,10 +377,12 @@ void ASoundDirector::PlayFromGround(FName Sound, const FVector& Where, float Vol
 	if (IsValid(Plane))
 	{
 		const FSensorView View = Plane->GetView();
+		const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+		const FVector Ear = UGunshipHub::IsOnFoot(this) && Player->PlayerCameraManager ? Player->PlayerCameraManager->GetCameraLocation() : Plane->GetActorLocation();
 		// 120 m from the aim it is half as loud. A tight picture brings it a little closer.
 		const float Off = static_cast<float>(FVector::Dist2D(Where, View.Aim)) / 12000.f;
 		Late.Volume *= FMath::Max(Floor, 1.f / (1.f + Off * Off)) * FMath::Lerp(0.85f, 1.15f, FMath::Clamp(View.Zoom, 0.f, 1.f));
-		Late.Time += FMath::Min(FVector::Dist(Where, Plane->GetActorLocation()) / SoundDirectorPrivate::SoundSpeed * SoundDirectorPrivate::TravelPart, SoundDirectorPrivate::TravelMost);
+		Late.Time += FMath::Min(FVector::Dist(Where, Ear) / SoundDirectorPrivate::SoundSpeed * SoundDirectorPrivate::TravelPart, SoundDirectorPrivate::TravelMost);
 	}
 	if (Late.Volume > 0.01f && LateSounds.Num() < 48)
 	{

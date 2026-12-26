@@ -7,6 +7,7 @@
 #include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
 #include "Shared/LowPoly.h"
@@ -57,12 +58,27 @@ void AUnitForce::BeginPlay()
 {
 	Super::BeginPlay();
 	Random.Initialize(FMath::Rand());
+	bGuest = UGunshipHub::IsGuest(this);
 	SmokeMesh = MakeBits(UnitModels::SmokeBit(), UnitForceLimits::SmokeBits, 0.35f, Smoke);
 	FireMesh = MakeBits(UnitModels::FireBit(), UnitForceLimits::FireBits, 1.f, Fire);
 	if (UGunshipHub* Hub = GetHub())
 	{
 		Hub->Force = this;
-		Hub->OnBlast.AddUObject(this, &AUnitForce::HandleBlast);
+		if (bGuest)
+		{
+			// Those that came before us
+			for (TActorIterator<AGroundUnit> It(GetWorld()); It; ++It)
+			{
+				if (It->HasActorBegunPlay())
+				{
+					Adopt(**It);
+				}
+			}
+		}
+		else
+		{
+			Hub->OnBlast.AddUObject(this, &AUnitForce::HandleBlast);
+		}
 	}
 }
 
@@ -288,6 +304,15 @@ void AUnitForce::ClearAll()
 	}
 }
 
+void AUnitForce::Adopt(AGroundUnit& Unit)
+{
+	if (!Units.Contains(&Unit))
+	{
+		Units.Add(&Unit);
+		Unit.Adopt(*this);
+	}
+}
+
 // ---------------------------------------------------------------- every frame
 
 void AUnitForce::Tick(float DeltaSeconds)
@@ -300,8 +325,11 @@ void AUnitForce::Tick(float DeltaSeconds)
 	if (MeasureIn <= 0.f)
 	{
 		MeasureIn = 0.5f;
-		MeasureSquad();
-		TidyBodies();
+		if (!bGuest)
+		{
+			MeasureSquad();
+			TidyBodies();
+		}
 	}
 
 	// A copy: units spawn others, and a kill can make the mission clear everything
@@ -319,7 +347,8 @@ void AUnitForce::Tick(float DeltaSeconds)
 		if (!IsValid(Unit) || Unit->IsGone())
 		{
 			Units.RemoveAt(Index);
-			if (IsValid(Unit))
+			// A guest waits until the host takes it away
+			if (IsValid(Unit) && !bGuest)
 			{
 				Unit->Destroy();
 			}
@@ -638,14 +667,23 @@ void AUnitForce::FreeFlyerMesh(int32 Index)
 
 void AUnitForce::FireRocket(AGroundUnit& Shooter, const FVector& From, const FVector& To, float FlySpeed)
 {
+	AddRocket(&Shooter, Shooter.Team, From, To, FlySpeed);
+	if (UGunshipHub* Hub = GetHub())
+	{
+		Hub->OnRocket.Broadcast(From, To, FlySpeed);
+	}
+}
+
+void AUnitForce::AddRocket(AActor* Shooter, ETeam Team, const FVector& From, const FVector& To, float FlySpeed)
+{
 	FFlyer& Flyer = Flyers.AddDefaulted_GetRef();
 	Flyer.Mesh = TakeFlyerMesh(false);
 	Flyer.At = From;
 	Flyer.Velocity = (To - From).GetSafeNormal() * FlySpeed;
 	Flyer.End = To;
 	Flyer.Life = static_cast<float>(FVector::Dist(From, To)) / FMath::Max(FlySpeed, 1.f);
-	Flyer.Team = Shooter.Team;
-	Flyer.Shooter = &Shooter;
+	Flyer.Team = Team;
+	Flyer.Shooter = Shooter;
 	if (Flyer.Mesh != INDEX_NONE)
 	{
 		FlyerMeshes[Flyer.Mesh]->SetWorldLocationAndRotation(Flyer.At, Flyer.Velocity.ToOrientationQuat());
@@ -653,16 +691,50 @@ void AUnitForce::FireRocket(AGroundUnit& Shooter, const FVector& From, const FVe
 	PuffSmoke(From - Flyer.Velocity.GetSafeNormal() * 120.0, FVector(0, 0, 60), 1.6f, 1.6f);
 }
 
+void AUnitForce::ShowRocket(const FVector& From, const FVector& To, float Speed)
+{
+	AddRocket(nullptr, ETeam::Hostile, From, To, Speed);
+}
+
+APlaneBase* AUnitForce::PickPrey()
+{
+	TArray<APlaneBase*, TInlineAllocator<4>> All;
+	if (const UGunshipHub* Hub = GetHub())
+	{
+		for (APlaneBase* Plane : Hub->Planes)
+		{
+			if (IsValid(Plane))
+			{
+				All.Add(Plane);
+			}
+		}
+	}
+	return All.Num() > 1 ? All[Random.RandHelper(All.Num())] : FindPlane();
+}
+
 void AUnitForce::FireMissile(const FVector& From)
 {
-	const APlaneBase* Plane = FindPlane();
+	APlaneBase* Plane = PickPrey();
 	if (!Plane)
 	{
 		return;
 	}
-	const FVector To = Plane->GetActorLocation();
+	ShowMissile(From, Plane, Plane->GetActorLocation());
+	if (UGunshipHub* Hub = GetHub())
+	{
+		// Alone there is nothing to tell apart
+		Hub->MissilePrey = Hub->Planes.Num() > 1 ? Plane : nullptr;
+		Hub->OnMissile.Broadcast(From);
+	}
+}
+
+void AUnitForce::ShowMissile(const FVector& From, APlaneBase* Prey, const FVector& PreyAt)
+{
+	const FVector To = PreyAt;
 	FFlyer& Flyer = Flyers.AddDefaulted_GetRef();
 	Flyer.bMissile = true;
+	Flyer.Prey = Prey;
+	Flyer.PreyAt = PreyAt;
 	Flyer.Mesh = TakeFlyerMesh(true);
 	Flyer.At = From;
 	// The plane warns for distance / 220 m/s + 2 s: it has to be there before that ends
@@ -676,18 +748,12 @@ void AUnitForce::FireMissile(const FVector& From)
 	{
 		PuffSmoke(From, Random.VRand() * 250.0, Roll(1.5f, 3.f), Roll(1.5f, 3.f));
 	}
-	if (UGunshipHub* Hub = GetHub())
-	{
-		Hub->OnMissile.Broadcast(From);
-	}
 }
 
 void AUnitForce::StepFlyers(float Dt)
 {
 	const UWorld* World = GetWorld();
-	APlaneBase* Plane = FindPlane();
-	const bool bFlares = Plane && Plane->AreFlaresOut();
-	int32 PlaneHits = 0;
+	TArray<APlaneBase*, TInlineAllocator<4>> PlaneHits;
 	for (int32 Index = Flyers.Num() - 1; Index >= 0; --Index)
 	{
 		FFlyer& Flyer = Flyers[Index];
@@ -696,6 +762,13 @@ void AUnitForce::StepFlyers(float Dt)
 		bool bDone = false;
 		if (Flyer.bMissile)
 		{
+			const APlaneBase* Prey = Flyer.Prey.Get();
+			if (Prey)
+			{
+				Flyer.PreyAt = Prey->GetActorLocation();
+			}
+			// A player who left takes the target along, except on a guest's screen
+			const bool bLost = Prey ? Prey->AreFlaresOut() : !bGuest;
 			const float Left = Flyer.Life - Flyer.Age;
 			if (Flyer.bAstray)
 			{
@@ -708,7 +781,7 @@ void AUnitForce::StepFlyers(float Dt)
 					}
 				}
 			}
-			else if (bFlares || !Plane)
+			else if (bLost)
 			{
 				Flyer.bAstray = true;
 				// Drops behind the plane and burns out
@@ -717,7 +790,7 @@ void AUnitForce::StepFlyers(float Dt)
 			}
 			else
 			{
-				const FVector Way = Plane->GetActorLocation() - Flyer.At;
+				const FVector Way = Flyer.PreyAt - Flyer.At;
 				const double Distance = Way.Size();
 				// As fast as it needs to be there in time
 				const double Needed = FMath::Clamp(Distance / FMath::Max(Left, 0.05f), 9000.0, 60000.0);
@@ -725,7 +798,10 @@ void AUnitForce::StepFlyers(float Dt)
 				if (Distance < Flyer.Velocity.Size() * Dt + 800.0 || Left <= -1.f)
 				{
 					bDone = true;
-					++PlaneHits;
+					if (Flyer.Prey.IsValid() && !bGuest)
+					{
+						PlaneHits.Add(Flyer.Prey.Get());
+					}
 				}
 			}
 		}
@@ -777,14 +853,22 @@ void AUnitForce::StepFlyers(float Dt)
 			FlyerMeshes[Flyer.Mesh]->SetWorldLocationAndRotation(Flyer.At, Flyer.Velocity.ToOrientationQuat());
 		}
 	}
-	for (; PlaneHits > 0 && IsValid(Plane); --PlaneHits)
+	for (APlaneBase* Plane : PlaneHits)
 	{
-		Plane->TakeMissileHit();
+		if (IsValid(Plane))
+		{
+			Plane->TakeMissileHit();
+		}
 	}
 }
 
 void AUnitForce::QueueBlast(const FBlast& Blast, float Delay)
 {
+	if (bGuest)
+	{
+		// The host sends the real one
+		return;
+	}
 	FLateBlast& Late = LateBlasts.AddDefaulted_GetRef();
 	Late.Blast = Blast;
 	Late.In = Delay;

@@ -1,11 +1,26 @@
 #include "Shared/GunshipHub.h"
 
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 
 UGunshipHub* UGunshipHub::Get(const UObject* Context)
 {
 	UWorld* World = IsValid(Context) ? Context->GetWorld() : nullptr;
 	return World ? World->GetSubsystem<UGunshipHub>() : nullptr;
+}
+
+bool UGunshipHub::IsOnFoot(const UObject* Context)
+{
+	const UWorld* World = IsValid(Context) ? Context->GetWorld() : nullptr;
+	const APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	return Pawn && !Pawn->IsA<APlaneBase>();
+}
+
+bool UGunshipHub::IsGuest(const UObject* Context)
+{
+	const UWorld* World = IsValid(Context) ? Context->GetWorld() : nullptr;
+	return World && World->GetNetMode() == NM_Client;
 }
 
 void UGunshipHub::SetPhase(EMissionPhase New)

@@ -4,8 +4,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "InputCoreTypes.h"
-#include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Online/OnlineGame.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
 #include "TimerManager.h"
@@ -124,8 +124,8 @@ void AGunshipPlayerController::OnPauseKey()
 		ShowEnd();
 		return;
 	}
-	// A place that is still loading needs its ticks
-	if (Hub->Phase != EMissionPhase::Loading)
+	// A place that is still loading needs its ticks, and others play on
+	if (Hub->Phase != EMissionPhase::Loading && GetNetMode() == NM_Standalone)
 	{
 		SetPause(true);
 	}
@@ -159,7 +159,21 @@ void AGunshipPlayerController::HandleChoice(EMenuChoice Choice)
 			Settings->bStartMission = Choice == EMenuChoice::Play;
 		}
 		SetPause(false);
-		UGameplayStatics::OpenLevel(this, FName(TEXT("/Engine/Maps/Entry")));
+		if (UOnlineGame* Online = UOnlineGame::Get(this))
+		{
+			if (Choice == EMenuChoice::Host)
+			{
+				Online->Host();
+			}
+			else if (Choice != EMenuChoice::Leave && Online->IsHosting())
+			{
+				Online->Restart();
+			}
+			else
+			{
+				Online->Leave();
+			}
+		}
 		break;
 	}
 }

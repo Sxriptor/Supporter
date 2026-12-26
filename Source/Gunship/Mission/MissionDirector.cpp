@@ -42,7 +42,7 @@ namespace MissionLocal
 
 	static bool IsPlayers(const FBlast& Blast)
 	{
-		return Blast.Team == ETeam::Friendly && Blast.Weapon != EGunWeapon::Ground;
+		return Blast.bByPlayer || (Blast.Team == ETeam::Friendly && Blast.Weapon != EGunWeapon::Ground);
 	}
 }
 
@@ -84,6 +84,38 @@ void AMissionDirector::BeginPlay()
 	}
 }
 
+void AMissionDirector::ForPlanes(TFunctionRef<void(APlaneBase&)> Do) const
+{
+	UGunshipHub* Hub = GetHub();
+	if (!Hub)
+	{
+		return;
+	}
+	if (Hub->Plane)
+	{
+		Do(*Hub->Plane);
+	}
+	// Alone the one in the hub may stand in for the real one, and passes on what it wants to
+	if (GetNetMode() != NM_Standalone)
+	{
+		const TArray<TObjectPtr<APlaneBase>> Planes = Hub->Planes;
+		for (APlaneBase* Plane : Planes)
+		{
+			if (IsValid(Plane) && Plane != Hub->Plane)
+			{
+				Do(*Plane);
+			}
+		}
+	}
+}
+
+void AMissionDirector::Welcome(APlaneBase& Plane)
+{
+	const bool bRunning = Leg != ELeg::None && Leg != ELeg::Menu && Leg != ELeg::Over;
+	Plane.SetOrbitCenter(OnGround(bRunning ? Follow : FVector::ZeroVector));
+	Plane.SetInControl(bRunning);
+}
+
 void AMissionDirector::SetTask(const FString& Text, const FVector& Where)
 {
 	if (UGunshipHub* Hub = GetHub())
@@ -107,11 +139,11 @@ void AMissionDirector::StartMenu()
 	UGunshipHub* Hub = GetHub();
 	SetLeg(ELeg::Menu);
 	NextAmbient = 0.f;
-	if (Hub->Plane)
+	ForPlanes([this](APlaneBase& Plane)
 	{
-		Hub->Plane->SetInControl(false);
-		Hub->Plane->SetOrbitCenter(OnGround(FVector::ZeroVector));
-	}
+		Plane.SetInControl(false);
+		Plane.SetOrbitCenter(OnGround(FVector::ZeroVector));
+	});
 	Hub->SetPhase(EMissionPhase::Menu);
 }
 
@@ -290,10 +322,13 @@ void AMissionDirector::StartMission()
 	SpawnSquad();
 	SetLeg(ELeg::Briefing);
 	SetTask(TEXT("Find the squad: look for the blinking strobes"), Goals[0]);
+	ForPlanes([this](APlaneBase& Plane)
+	{
+		Plane.SetOrbitCenter(Follow);
+		Plane.SetInControl(true);
+	});
 	if (Hub->Plane)
 	{
-		Hub->Plane->SetOrbitCenter(Follow);
-		Hub->Plane->SetInControl(true);
 		LastGun = Hub->Plane->GetView().Weapon;
 		LastVision = Hub->Plane->GetView().Vision;
 	}
@@ -399,7 +434,10 @@ bool AMissionDirector::CheckEnd()
 		Lose(bHelicopterShot ? TEXT("You shot down the pick-up") : TEXT("Your own fire killed the squad's people"), TEXT("mission_lost_friendly_fire"));
 		return true;
 	}
-	if (Hub->Plane && Hub->Plane->GetView().Hull <= 0.f)
+	// Nobody is left behind: the loss of one plane is the end
+	bool bShotDown = false;
+	ForPlanes([&bShotDown](APlaneBase& Plane) { bShotDown |= Plane.GetView().Hull <= 0.f; });
+	if (bShotDown)
 	{
 		Lose(TEXT("The plane was shot down"), TEXT("mission_lost"));
 		return true;
@@ -445,10 +483,7 @@ void AMissionDirector::Tick(float DeltaSeconds)
 		}
 		Follow = FMath::VInterpTo(Follow, Wanted, SlowTick, 0.3f);
 		SlowTick = 0.f;
-		if (Hub->Plane)
-		{
-			Hub->Plane->SetOrbitCenter(OnGround(Follow));
-		}
+		ForPlanes([this](APlaneBase& Plane) { Plane.SetOrbitCenter(OnGround(Follow)); });
 		UpdateSquad();
 		if (CheckEnd())
 		{
@@ -705,10 +740,7 @@ void AMissionDirector::Win()
 	Hub->Score += Hub->SquadAlive * 500;
 	SetLeg(ELeg::Over);
 	SetTask(FString());
-	if (Hub->Plane)
-	{
-		Hub->Plane->SetInControl(false);
-	}
+	ForPlanes([](APlaneBase& Plane) { Plane.SetInControl(false); });
 	Say(TEXT("mission_won"));
 	UE_LOG(LogGunship, Log, TEXT("Won after %.0f s, %d of %d alive, score %d"), Hub->MissionTime, Hub->SquadAlive, Hub->SquadTotal, Hub->Score);
 	Hub->SetPhase(EMissionPhase::Won);
@@ -720,10 +752,7 @@ void AMissionDirector::Lose(const FString& Reason, FName Line)
 	SetLeg(ELeg::Over);
 	SetTask(FString());
 	Hub->EndReason = FText::FromString(Reason);
-	if (Hub->Plane)
-	{
-		Hub->Plane->SetInControl(false);
-	}
+	ForPlanes([](APlaneBase& Plane) { Plane.SetInControl(false); });
 	Say(Line);
 	UE_LOG(LogGunship, Log, TEXT("Lost after %.0f s: %s"), Hub->MissionTime, *Reason);
 	Hub->SetPhase(EMissionPhase::Lost);

@@ -12,7 +12,8 @@ public class Gunship : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "PhysicsCore", "GeometryCore", "GeometryFramework",
-			"MeshDescription", "StaticMeshDescription", "Json", "Slate", "SlateCore"
+			"MeshDescription", "StaticMeshDescription", "Json", "Slate", "SlateCore",
+			"NetCore", "Sockets", "ApplicationCore"
 		});
 	}
 }

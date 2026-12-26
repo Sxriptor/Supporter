@@ -179,7 +179,19 @@ void ASkyRig::Tick(float DeltaSeconds)
 			}
 		}
 	}
-	FitShadows();
+	const bool bOnFoot = UGunshipHub::IsOnFoot(this);
+	if (bOnFoot != bShownOnFoot)
+	{
+		bShownOnFoot = bOnFoot;
+		// Somebody else set the shadows meanwhile: start over
+		FitNear = FitFar = 0.f;
+		ApplyVision(Shown);
+	}
+	// Down there Ground/ sets them, for things that are near
+	if (!bOnFoot)
+	{
+		FitShadows();
+	}
 }
 
 void ASkyRig::ApplyTime(bool bNight)
@@ -249,7 +261,10 @@ void ASkyRig::ApplyVision(EVision Vision)
 		S.BloomIntensity = 0.9f;
 		break;
 	default:
-		Add(DayCamera);
+		if (!bShownOnFoot)
+		{
+			Add(DayCamera);
+		}
 		S.BloomIntensity = bShownNight ? 0.6f : 0.35f;
 		break;
 	}

@@ -624,6 +624,42 @@ void ASoldierUnit::Pose(float Dt)
 	}
 }
 
+// ---------------------------------------------------------------- online
+
+namespace SoldierFlags
+{
+	enum : uint8
+	{
+		Fighting = 1,
+		Stressed = 2,
+		Lying = 4,
+		Aiming = 8,
+		Fleeing = 16,
+		Aboard = 32
+	};
+}
+
+void ASoldierUnit::Pack(FUnitState& Out) const
+{
+	Out.Flags = (bSees && bHalt ? SoldierFlags::Fighting : 0) | (Stress > 0.7f ? SoldierFlags::Stressed : 0) | (DiveFor > 0.f ? SoldierFlags::Lying : 0)
+		| (AimFor > 0.f ? SoldierFlags::Aiming : 0) | (ScatterFor > 0.f ? SoldierFlags::Fleeing : 0) | (bAboard ? SoldierFlags::Aboard : 0);
+}
+
+void ASoldierUnit::Unpack(const FUnitState& In)
+{
+	// Only what Pose looks at
+	const auto Has = [&In](uint8 Flag) { return (In.Flags & Flag) != 0; };
+	bSees = bHalt = Has(SoldierFlags::Fighting);
+	Stress = Has(SoldierFlags::Stressed) ? 1.f : 0.f;
+	DiveFor = Has(SoldierFlags::Lying) ? 1.f : 0.f;
+	AimFor = Has(SoldierFlags::Aiming) ? 1.f : 0.f;
+	ScatterFor = Has(SoldierFlags::Fleeing) ? 1.f : 0.f;
+	if (Has(SoldierFlags::Aboard) && !bAboard)
+	{
+		SetAboard();
+	}
+}
+
 // ---------------------------------------------------------------- dying
 
 void ASoldierUnit::Die(const FBlast& Cause)

@@ -430,7 +430,11 @@ void APlaceWorld::HandleBlast(const FBlast& Blast)
 	{
 		return;
 	}
-	HurtHouses(Blast);
+	// A guest's houses come from the host, so that both always see the same town
+	if (!UGunshipHub::IsGuest(this))
+	{
+		HurtHouses(Blast);
+	}
 	if (Blast.Weapon != EGunWeapon::Gun25)
 	{
 		AddCrater(Blast);
@@ -443,6 +447,7 @@ void APlaceWorld::HurtHouses(const FBlast& Blast)
 	// Small rounds mostly leave holes
 	const float Strength = Blast.Weapon == EGunWeapon::Gun25 ? 0.25f : 1.f;
 	const FVector2D Where(Blast.Location);
+	UGunshipHub* Hub = UGunshipHub::Get(this);
 	TArray<int32> Fallen, Tanks;
 	TArray<FPlaceHouse>& Houses = Built->Data.Houses;
 	for (int32 Index = 0; Index < Houses.Num(); ++Index)
@@ -467,6 +472,10 @@ void APlaceWorld::HurtHouses(const FBlast& Blast)
 		{
 			House.Damage = New;
 			ChunksToRebuild.AddUnique(House.Chunk);
+			if (Hub)
+			{
+				Hub->OnHouse.Broadcast(Index, static_cast<uint8>(New));
+			}
 			if (New == EPlaceDamage::Rubble)
 			{
 				Fallen.Add(Index);
@@ -485,11 +494,36 @@ void APlaceWorld::HurtHouses(const FBlast& Blast)
 	{
 		Built->Grid.Open(Built->Data, Index);
 	}
-	if (UGunshipHub* Hub = Fallen.Num() > 0 ? UGunshipHub::Get(this) : nullptr)
+	if (Hub)
 	{
 		for (const int32 Index : Fallen)
 		{
 			const FPlaceHouse& House = Houses[Index];
+			Hub->OnCollapse.Broadcast(FVector(House.Middle, House.Ground));
+		}
+	}
+}
+
+void APlaceWorld::SetHouse(int32 Index, uint8 Damage, bool bLoud)
+{
+	if (Step != EStep::Ready || !Built->Data.Houses.IsValidIndex(Index) || Damage > static_cast<uint8>(EPlaceDamage::Rubble))
+	{
+		return;
+	}
+	FPlaceHouse& House = Built->Data.Houses[Index];
+	const EPlaceDamage New = static_cast<EPlaceDamage>(Damage);
+	if (House.Damage == New)
+	{
+		return;
+	}
+	House.Damage = New;
+	ChunksToRebuild.AddUnique(House.Chunk);
+	if (New == EPlaceDamage::Rubble)
+	{
+		Built->Grid.Open(Built->Data, Index);
+		UGunshipHub* Hub = UGunshipHub::Get(this);
+		if (Hub && bLoud)
+		{
 			Hub->OnCollapse.Broadcast(FVector(House.Middle, House.Ground));
 		}
 	}
@@ -571,6 +605,7 @@ void APlaceWorld::BurnTanks(float DeltaSeconds)
 		HurtTank(Index, Cause);
 		if (Hub)
 		{
+			Hub->OnHouse.Broadcast(Index, static_cast<uint8>(House.Damage));
 			Hub->OnCollapse.Broadcast(FVector(House.Middle, House.Ground));
 		}
 	}

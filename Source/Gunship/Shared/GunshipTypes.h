@@ -78,6 +78,8 @@ struct FBlast
 	EGunWeapon Weapon = EGunWeapon::Gun25;
 	/** Whose fault it is. */
 	ETeam Team = ETeam::Friendly;
+	/** A bullet from a player on the ground, not from the squad's own people. */
+	bool bByPlayer = false;
 
 	float DamageAt(const FVector& Place) const
 	{
@@ -100,6 +102,18 @@ struct FTankHurt
 	/** Where the shell went in, and away from the tank there. */
 	FVector Leak = FVector::ZeroVector;
 	FVector Out = FVector::UpVector;
+};
+
+/** One round of a plane's gun, for the other players to see. */
+struct FGunRound
+{
+	FVector From = FVector::ZeroVector;
+	FVector To = FVector::ZeroVector;
+	EGunWeapon Weapon = EGunWeapon::Gun25;
+	/** Goes off at To even if nothing is there. */
+	bool bBurstAtTo = false;
+	/** Player id. */
+	int32 Shooter = INDEX_NONE;
 };
 
 /** For the HUD. */

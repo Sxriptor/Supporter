@@ -31,11 +31,16 @@ void APickupUnit::Place(const FVector& Here, float Pitch, float Dt)
 	SetActorLocationAndRotation(Here, FRotator(Nose, Yaw, 0.f));
 }
 
-void APickupUnit::Live(float Dt)
+void APickupUnit::TurnRotors(float Dt)
 {
 	RotorTurn = FMath::Fmod(RotorTurn + 1500.f * Dt, 360.f);
 	Rotor->SetRelativeRotation(FRotator(0.f, RotorTurn, 0.f));
 	TailRotor->SetRelativeRotation(FRotator(RotorTurn, 0.f, 0.f));
+}
+
+void APickupUnit::Live(float Dt)
+{
+	TurnRotors(Dt);
 	switch (Leg)
 	{
 	case ELeg::In:

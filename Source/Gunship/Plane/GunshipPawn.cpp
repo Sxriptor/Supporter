@@ -9,10 +9,12 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
+#include "GameFramework/PlayerState.h"
 #include "Gunship.h"
 #include "InputCoreTypes.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Net/UnrealNetwork.h"
 #include "Plane/GunshipShells.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
@@ -103,6 +105,12 @@ AGunshipPawn::AGunshipPawn()
 	Flash->SetVisibility(false);
 	Shells = CreateDefaultSubobject<UGunshipShells>(TEXT("Shells"));
 
+	bReplicates = true;
+	// Nobody else can see a plane at night, 1000 m up
+	bOnlyRelevantToOwner = true;
+	SetReplicateMovement(false);
+	SetNetUpdateFrequency(10.f);
+
 	for (int32 Index = 0; Index < 3; ++Index)
 	{
 		Guns[Index].Rounds = GunshipPlane::Specs[Index].Rounds;
@@ -124,7 +132,11 @@ void AGunshipPawn::BeginPlay()
 	UGunshipHub* Hub = UGunshipHub::Get(this);
 	if (Hub)
 	{
-		Hub->Plane = this;
+		Hub->Planes.AddUnique(this);
+		if (!IsForGuest())
+		{
+			Hub->Plane = this;
+		}
 		Hub->OnMissile.AddUObject(this, &AGunshipPawn::OnMissile);
 	}
 
@@ -142,6 +154,26 @@ void AGunshipPawn::BeginPlay()
 	MovePlane(0.f);
 	Track = AimHit = OrbitCenter;
 	PlaceCamera(0.f);
+	if (!HasAuthority())
+	{
+		// These came before there was anything to apply them to
+		OnRep_Orbit();
+		OnRep_Control();
+		Hull = SentHull;
+	}
+}
+
+void AGunshipPawn::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (UGunshipHub* Hub = UGunshipHub::Get(this))
+	{
+		Hub->Planes.Remove(this);
+		if (Hub->Plane == this)
+		{
+			Hub->Plane = nullptr;
+		}
+	}
+	Super::EndPlay(Reason);
 }
 
 void AGunshipPawn::Tick(float DeltaSeconds)
@@ -150,6 +182,11 @@ void AGunshipPawn::Tick(float DeltaSeconds)
 	// A hitch must not throw the plane or the aim
 	const float Step = FMath::Min(DeltaSeconds, 0.1f);
 	Clock += Step;
+	if (IsForGuest())
+	{
+		TickForGuest(Step);
+		return;
+	}
 
 	MovePlane(Step);
 	RunGuns(Step);
@@ -200,7 +237,9 @@ void AGunshipPawn::MovePlane(float DeltaSeconds)
 	OrbitCenter += CenterVelocity * DeltaSeconds;
 
 	// The bearing gets smaller: anticlockwise from above, with the middle off the left wing
-	OrbitAngle = FMath::Fmod(OrbitAngle - GunshipPlane::OrbitSpeed / GunshipPlane::OrbitRadius * DeltaSeconds, UE_DOUBLE_TWO_PI);
+	const double Catch = AngleOff * FMath::Min(0.6 * DeltaSeconds, 1.0);
+	AngleOff -= Catch;
+	OrbitAngle = FMath::Fmod(OrbitAngle + Catch - GunshipPlane::OrbitSpeed / GunshipPlane::OrbitRadius * DeltaSeconds, UE_DOUBLE_TWO_PI);
 
 	const UGunshipHub* Hub = UGunshipHub::Get(this);
 	const float Wanted = WantedAltitude();
@@ -425,6 +464,11 @@ void AGunshipPawn::Shoot(float DeltaSeconds)
 	{
 		State.Reload = Spec.ReloadTime;
 	}
+	if (!ToSend.IsEmpty())
+	{
+		ServerFire(ToSend);
+		ToSend.Reset();
+	}
 }
 
 void AGunshipPawn::FireRound()
@@ -433,22 +477,24 @@ void AGunshipPawn::FireRound()
 	const FRotationMatrix View(FRotator(LookPitch, LookYaw, 0.f));
 	const FVector Ahead = View.GetUnitAxis(EAxis::X), Right = View.GetUnitAxis(EAxis::Y), Up = View.GetUnitAxis(EAxis::Z);
 
-	FGunshipShell Shell;
+	FGunRound Round;
 	// Beside and below the camera: tracers come in from the corner of the picture
-	Shell.From = Eye + Ahead * 300.0 + Right * (Spec.FlashSide * 320.0) - Up * 170.0;
+	Round.From = Eye + Ahead * 300.0 + Right * (Spec.FlashSide * 320.0) - Up * 170.0;
 	const double Angle = FMath::FRand() * UE_DOUBLE_TWO_PI;
 	const double Off = FMath::Sqrt(FMath::FRand()) * Spec.Spread;
-	Shell.To = AimHit + Right * (FMath::Cos(Angle) * Off) + Up * (FMath::Sin(Angle) * Off);
-	const double Distance = FVector::Dist(Shell.From, Shell.To);
-	Shell.Flight = static_cast<float>(Distance / Spec.Speed);
-	Shell.Arc = static_cast<float>(Distance * Spec.Arc);
-	Shell.bBurstAtTo = !bAimSolid;
-	Shell.HitRadius = Spec.HitRadius;
-	Shell.BlastRadius = Spec.BlastRadius;
-	Shell.Damage = Spec.Damage;
-	Shell.Weapon = static_cast<EGunWeapon>(Gun);
-	Shell.DrawSize = Spec.DrawSize;
-	Shells->Fire(Shell);
+	Round.To = AimHit + Right * (FMath::Cos(Angle) * Off) + Up * (FMath::Sin(Angle) * Off);
+	Round.Weapon = static_cast<EGunWeapon>(Gun);
+	Round.bBurstAtTo = !bAimSolid;
+	Round.Shooter = GetPlayerNumber();
+	Shells->Fire(MakeShell(Round));
+	if (!HasAuthority())
+	{
+		FSentRound& Sent = ToSend.AddDefaulted_GetRef();
+		Sent.From = Round.From;
+		Sent.To = Round.To;
+		Sent.Gun = static_cast<uint8>(Gun);
+		Sent.bBurstAtTo = Round.bBurstAtTo;
+	}
 
 	Kick = FMath::Max(Kick, Spec.Kick);
 
@@ -462,7 +508,8 @@ void AGunshipPawn::FireRound()
 
 	if (UGunshipHub* Hub = UGunshipHub::Get(this))
 	{
-		Hub->OnShot.Broadcast(Shell.Weapon, Shell.From);
+		Hub->OnShot.Broadcast(Round.Weapon, Round.From);
+		Hub->OnRound.Broadcast(Round);
 	}
 }
 
@@ -487,6 +534,11 @@ void AGunshipPawn::ChooseGun(int32 Index)
 
 void AGunshipPawn::OnMissile(const FVector& From)
 {
+	const UGunshipHub* Hub = UGunshipHub::Get(this);
+	if (Hub && Hub->MissilePrey.IsValid() && Hub->MissilePrey.Get() != this)
+	{
+		return;
+	}
 	// How fast it flies is Units' business: a guess on the long side, ended early by a hit or by flares
 	Missiles.Add(GetWorld()->GetTimeSeconds() + FVector::Dist(From, GetActorLocation()) / 22000.0 + 2.0);
 	AutoFlare = 1.5f;
@@ -505,6 +557,7 @@ void AGunshipPawn::TakeMissileHit()
 	{
 		Hull = 0.f;
 	}
+	SentHull = Hull;
 	Rattle = 1.f;
 	Kick = FMath::Max(Kick, 1.5f);
 	UE_LOG(LogGunship, Log, TEXT("Plane hit by a missile, hull %.2f"), Hull);
@@ -536,6 +589,10 @@ void AGunshipPawn::Flare()
 	--Flares;
 	FlaresUntil = Now + GunshipPlane::FlareTime;
 	Missiles.Reset();
+	if (!HasAuthority())
+	{
+		ServerFlare();
+	}
 
 	// Two fans thrown into the view, so the gunner sees them fall
 	const FRotationMatrix View(FRotator(LookPitch, LookYaw, 0.f));
@@ -562,6 +619,10 @@ void AGunshipPawn::SetInControl(bool bOn)
 		return;
 	}
 	bInControl = bOn;
+	if (HasAuthority())
+	{
+		bSentControl = bOn;
+	}
 	bTrigger = false;
 	bPressed = false;
 	bAutoShoot = false;
@@ -574,6 +635,7 @@ void AGunshipPawn::SetInControl(bool bOn)
 		MovePlane(0.f);
 		Track = AimHit = FVector(WantedCenter.X, WantedCenter.Y, GroundAt(WantedCenter));
 		LostTrack = 0.f;
+		SendOrbit();
 		// The mission may have decided on day or night after the plane was made
 		const UGunshipHub* Hub = UGunshipHub::Get(this);
 		if (!bVisionChosen && Hub)
@@ -590,7 +652,8 @@ void AGunshipPawn::SetVision(EVision New)
 	{
 		LastHot = New;
 	}
-	if (UGunshipHub* Hub = UGunshipHub::Get(this))
+	// What a guest looks through must not change the host's picture
+	if (UGunshipHub* Hub = IsForGuest() ? nullptr : UGunshipHub::Get(this))
 	{
 		Hub->OnVision.Broadcast(New);
 	}
@@ -619,6 +682,171 @@ FSensorView AGunshipPawn::GetView() const
 	View.Flares = Flares;
 	View.bMissileComing = !Missiles.IsEmpty();
 	return View;
+}
+
+// ---- Online
+
+void AGunshipPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AGunshipPawn, SentOrbit);
+	DOREPLIFETIME(AGunshipPawn, bSentControl);
+	DOREPLIFETIME(AGunshipPawn, SentHull);
+}
+
+bool AGunshipPawn::IsForGuest() const
+{
+	const APlayerController* Player = HasAuthority() ? Cast<APlayerController>(GetOwner()) : nullptr;
+	return Player && !Player->IsLocalController();
+}
+
+int32 AGunshipPawn::GetPlayerNumber() const
+{
+	const APlayerState* State = GetPlayerState();
+	return State ? State->GetPlayerId() : INDEX_NONE;
+}
+
+void AGunshipPawn::TakeSeat(int32 Seat)
+{
+	// 180, 90, 270 degrees from the first
+	constexpr double Turns[4] = {0.0, 0.5, 0.25, 0.75};
+	OrbitAngle = 0.8 + Turns[FMath::Clamp(Seat, 0, 3)] * UE_DOUBLE_TWO_PI;
+}
+
+FGunshipShell AGunshipPawn::MakeShell(const FGunRound& Round)
+{
+	const GunshipPlane::FGunSpec& Spec = GunshipPlane::Specs[FMath::Clamp(static_cast<int32>(Round.Weapon), 0, 2)];
+	FGunshipShell Shell;
+	Shell.From = Round.From;
+	Shell.To = Round.To;
+	const double Distance = FVector::Dist(Shell.From, Shell.To);
+	Shell.Flight = static_cast<float>(Distance / Spec.Speed);
+	Shell.Arc = static_cast<float>(Distance * Spec.Arc);
+	Shell.bBurstAtTo = Round.bBurstAtTo;
+	Shell.HitRadius = Spec.HitRadius;
+	Shell.BlastRadius = Spec.BlastRadius;
+	Shell.Damage = Spec.Damage;
+	Shell.Weapon = Round.Weapon;
+	Shell.DrawSize = Spec.DrawSize;
+	return Shell;
+}
+
+void AGunshipPawn::ShowRound(const FGunRound& Round)
+{
+	Shells->Fire(MakeShell(Round));
+}
+
+void AGunshipPawn::TickForGuest(float DeltaSeconds)
+{
+	MovePlane(DeltaSeconds);
+	OrbitIn -= DeltaSeconds;
+	if (OrbitIn <= 0.f)
+	{
+		SendOrbit();
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	Missiles.RemoveAll([Now](double Arrival) { return Arrival < Now; });
+
+	// Their rounds are drawn for the eye of the host
+	const UGunshipHub* Hub = UGunshipHub::Get(this);
+	const APlaneBase* Mine = Hub ? Hub->Plane.Get() : nullptr;
+	const float MyFov = Mine ? Mine->GetView().Fov : 60.f;
+	Shells->Step(DeltaSeconds, Mine ? Mine->GetActorLocation() : Eye, FMath::Tan(FMath::DegreesToRadians(MyFov * 0.5f)));
+}
+
+void AGunshipPawn::SendOrbit()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	OrbitIn = 1.f;
+	SentOrbit.Center = OrbitCenter;
+	SentOrbit.Wanted = WantedCenter;
+	SentOrbit.Angle = static_cast<float>(OrbitAngle);
+	SentOrbit.Count = SentOrbit.Count >= 250 ? 1 : SentOrbit.Count + 1;
+}
+
+void AGunshipPawn::OnRep_Orbit()
+{
+	if (!HasActorBegunPlay() && !IsActorBeginningPlay())
+	{
+		return;
+	}
+	if (SentOrbit.Count == 0)
+	{
+		return;
+	}
+	WantedCenter = SentOrbit.Wanted;
+	const double Off = FMath::FindDeltaAngleRadians(OrbitAngle, static_cast<double>(SentOrbit.Angle));
+	// At first, and when far off: at once. Else without a jump in the picture
+	if (!bOrbitKnown || FMath::Abs(Off) > 0.3 || FVector::Dist2D(OrbitCenter, SentOrbit.Center) > 20000.0)
+	{
+		bOrbitKnown = true;
+		OrbitCenter = FVector(SentOrbit.Center.X, SentOrbit.Center.Y, 0.0);
+		OrbitAngle = SentOrbit.Angle;
+		AngleOff = 0.0;
+	}
+	else
+	{
+		AngleOff = Off;
+	}
+}
+
+void AGunshipPawn::OnRep_Control()
+{
+	if (HasActorBegunPlay() || IsActorBeginningPlay())
+	{
+		SetInControl(bSentControl);
+	}
+}
+
+void AGunshipPawn::OnRep_Hull()
+{
+	if (SentHull < Hull - 0.001f)
+	{
+		if (!Missiles.IsEmpty())
+		{
+			Missiles.RemoveAt(0);
+		}
+		Rattle = 1.f;
+		Kick = FMath::Max(Kick, 1.5f);
+	}
+	Hull = SentHull;
+}
+
+void AGunshipPawn::ServerFire_Implementation(const TArray<FSentRound>& Rounds)
+{
+	UGunshipHub* Hub = UGunshipHub::Get(this);
+	if (!Hub || !bInControl || !IsPlaying())
+	{
+		return;
+	}
+	// Their own rounds left a round trip ago when the answer gets there: start as far along, so the flash is on time over there
+	const APlayerState* State = GetPlayerState();
+	const float Head = State ? FMath::Clamp(State->GetPingInMilliseconds() * 0.001f, 0.f, 0.35f) : 0.f;
+	for (int32 Index = 0; Index < FMath::Min(Rounds.Num(), 8); ++Index)
+	{
+		const FSentRound& Sent = Rounds[Index];
+		if (Sent.Gun > 2 || Sent.From.ContainsNaN() || Sent.To.ContainsNaN())
+		{
+			continue;
+		}
+		FGunRound Round;
+		Round.From = Sent.From;
+		Round.To = Sent.To;
+		Round.Weapon = static_cast<EGunWeapon>(Sent.Gun);
+		Round.bBurstAtTo = Sent.bBurstAtTo;
+		Round.Shooter = GetPlayerNumber();
+		Shells->Fire(MakeShell(Round), Head);
+		Hub->OnRound.Broadcast(Round);
+	}
+}
+
+void AGunshipPawn::ServerFlare_Implementation()
+{
+	FlaresUntil = GetWorld()->GetTimeSeconds() + GunshipPlane::FlareTime;
+	Missiles.Reset();
 }
 
 // ---- Keys. Bound straight to keys: no assets or ini needed, and it works with UInputComponent and UEnhancedInputComponent alike

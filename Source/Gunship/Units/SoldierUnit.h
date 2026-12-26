@@ -38,6 +38,9 @@ protected:
 	virtual void Dead(float Dt) override;
 	virtual void Die(const FBlast& Cause) override;
 	virtual void PathFailed() override;
+	virtual void Pack(FUnitState& Out) const override;
+	virtual void Unpack(const FUnitState& In) override;
+	virtual void Mime(float Dt) override { Pose(Dt); }
 
 private:
 	void ThinkSquad();

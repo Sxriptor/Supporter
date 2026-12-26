@@ -43,7 +43,8 @@ public:
 
 	/** Glow draws the rounds. It has to stay at the world's origin. */
 	void Setup(UInstancedStaticMeshComponent* InGlow);
-	void Fire(const FGunshipShell& Shell);
+	/** Head: seconds it has been on its way already. */
+	void Fire(const FGunshipShell& Shell, float Head = 0.f);
 	void DropFlare(const FVector& Where, const FVector& Velocity, float Seconds);
 	/** HalfWidth is the tangent of half the view angle: keeps far tracers a few pixels wide. */
 	void Step(float DeltaSeconds, const FVector& Camera, float HalfWidth);

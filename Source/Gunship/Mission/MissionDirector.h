@@ -5,6 +5,7 @@
 #include "Shared/GunshipTypes.h"
 #include "MissionDirector.generated.h"
 
+class APlaneBase;
 class AUnitBase;
 class UGunshipHub;
 
@@ -23,6 +24,8 @@ public:
 	/** Both need a place that is ready. */
 	void StartMission();
 	void StartMenu();
+	/** Somebody came in, perhaps in the middle of the mission. */
+	void Welcome(APlaneBase& Plane);
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -107,6 +110,8 @@ private:
 	void Say(FName Line, float Pause = 0.f);
 	void Tour(float DeltaSeconds);
 
+	/** The planes of all players. */
+	void ForPlanes(TFunctionRef<void(APlaneBase&)> Do) const;
 	double Now() const;
 	UGunshipHub* GetHub() const;
 	void SetTask(const FString& Text, const FVector& Where = FVector::ZeroVector);
