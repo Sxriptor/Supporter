@@ -93,7 +93,10 @@ private:
 	void PlanWave(int32 Number);
 	void SendGroups();
 	bool SendGroup(const FGroup& Group);
-	bool FindHiddenSpot(bool bRoad, FVector& Out);
+	/** A house near the squad, best out of its sight. */
+	bool FindHouse(FVector& OutInside, FVector& OutDoor);
+	/** Where a road comes into the town. */
+	bool FindWayIn(FVector& Out);
 	void SendAmbient();
 	void DriveHostiles();
 	int32 CountNear(float Distance) const;

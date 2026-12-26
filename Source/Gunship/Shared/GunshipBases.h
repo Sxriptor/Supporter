@@ -32,6 +32,8 @@ public:
 	/** The nearest fuel tank that still stands: its middle, on the ground. */
 	virtual bool FindFuelTank(const FVector& Near, FVector& OutPoint) const { return false; }
 	/** The same on a road. */
+	/** A standing house that people can come out of: a point inside it and the open ground in front of it. */
+	virtual bool FindDoor(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutInside, FVector& OutDoor) const { return false; }
 	virtual bool FindRoadPoint(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutPoint) const { return false; }
 };
 
@@ -73,6 +75,8 @@ public:
 	virtual void OrderMove(const FVector& Where) {}
 	virtual void OrderHold() {}
 	virtual bool HasArrived() const { return true; }
+	/** Right after the spawn: waits inside, then comes out through the wall at the door. */
+	virtual void LeaveHouse(const FVector& Inside, const FVector& Door, float Delay) {}
 };
 
 /** Makes and keeps all units. Real class: AUnitForce in Units/. */

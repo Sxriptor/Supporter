@@ -1,5 +1,6 @@
 #include "UI/SGunshipMenu.h"
 
+#include "Air/AirFlight.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "GameFramework/PlayerController.h"
@@ -52,6 +53,26 @@ namespace MenuLocal
 		{TEXT("N"), TEXT("NIGHT VISION")},
 		{TEXT("1 2 3 / WHEEL"), TEXT("CHOOSE THE GUNSHIP'S GUN")},
 		{TEXT("F"), TEXT("MARK A TARGET FOR IT")},
+		{TEXT("ESC / P"), TEXT("PAUSE")}};
+	static const TCHAR* const HelicopterKeys[9][2] = {
+		{TEXT("W A S D"), TEXT("TILT: FLY AND BRAKE")},
+		{TEXT("SPACE / CTRL"), TEXT("UP, DOWN")},
+		{TEXT("Q / E, MOUSE"), TEXT("TURN, NOSE")},
+		{TEXT("LEFT BUTTON"), TEXT("GUN")},
+		{TEXT("RIGHT BUTTON"), TEXT("ROCKETS")},
+		{TEXT("F"), TEXT("FLARES")},
+		{TEXT("V"), TEXT("VIEW FROM OUTSIDE")},
+		{TEXT("N"), TEXT("NIGHT VISION")},
+		{TEXT("ESC / P"), TEXT("PAUSE")}};
+	static const TCHAR* const JetKeys[9][2] = {
+		{TEXT("W / S, SHIFT"), TEXT("THROTTLE, BOOST")},
+		{TEXT("A / D, Q / E"), TEXT("BANK, TURN")},
+		{TEXT("MOUSE"), TEXT("NOSE AND BANK")},
+		{TEXT("LEFT BUTTON"), TEXT("GUN")},
+		{TEXT("RIGHT BUTTON"), TEXT("ROCKETS")},
+		{TEXT("MIDDLE BUTTON"), TEXT("MISSILE, WITH A LOCK")},
+		{TEXT("F"), TEXT("FLARES")},
+		{TEXT("V / N"), TEXT("OUTSIDE, NIGHT VISION")},
 		{TEXT("ESC / P"), TEXT("PAUSE")}};
 }
 
@@ -187,24 +208,48 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 	};
 
 	const TWeakObjectPtr<UGunshipSettings> Settings = UGunshipSettings::Get(Player.Get());
+	const auto Role = [this, Choice, Settings]
+	{
+		if (IConsoleVariable* Air = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Air")))
+		{
+			// Not online yet
+			const bool Foot = !bGuest && !bHosting && IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")) != nullptr;
+			Choice(TEXT("ROLE"),
+				[Settings, Air, Foot]() -> FString
+				{
+					if (Air->GetInt()) return Air->GetInt()==2 ? TEXT("JET") : TEXT("HELICOPTER");
+					return Foot && Settings.IsValid() && Settings->bSquad ? TEXT("SQUAD") : TEXT("GUNNER");
+				},
+				[Settings, Air, Foot](int32 Dir)
+				{
+					if (!Settings.IsValid()) return;
+					const int32 Count = Foot ? 4 : 3;
+					const int32 Old = Air->GetInt() ? Air->GetInt() : Foot && Settings->bSquad ? 3 : 0;
+					const int32 Next = (Old + Count + Dir) % Count;
+					Settings->bSquad = Next == 3;
+					Air->Set(Next == 3 ? 0 : Next, ECVF_SetByCode);
+				});
+		}
+	};
 
 	switch (New)
 	{
 	case EMenuPage::Main:
 		if (bGuest)
 		{
+			Role();
 			Button(TEXT("SETTINGS"), [this] { OpenPage(EMenuPage::Settings); });
 			Button(TEXT("CONTROLS"), [this] { OpenPage(EMenuPage::Controls); });
 			Button(TEXT("LEAVE THE GAME"), [this] { Choose(EMenuChoice::Leave); });
 			break;
 		}
 		Button(TEXT("PLAY"), [this] { Choose(EMenuChoice::Play); }, true);
-		// Only in a build that has the ground player
-		if (IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")))
+		Role();
+		if (IConsoleVariable* Wing = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Wingman")))
 		{
-			Choice(TEXT("ROLE"),
-				[Settings]() -> FString { return Settings.IsValid() && Settings->bSquad ? TEXT("SQUAD") : TEXT("GUNNER"); },
-				[Settings](int32) { if (Settings.IsValid()) { Settings->bSquad = !Settings->bSquad; } });
+			Choice(TEXT("WINGMAN"),
+				[Wing]() -> FString { return Wing->GetInt()==2 ? TEXT("JET") : Wing->GetInt()==1 ? TEXT("HELICOPTER") : TEXT("OFF"); },
+				[Wing](int32 Dir) { Wing->Set((Wing->GetInt()+Dir+3)%3, ECVF_SetByCode); });
 		}
 		Choice(TEXT("PLACE"),
 			[this, Settings]() -> FString
@@ -370,7 +415,7 @@ void SGunshipMenu::Choose(EMenuChoice What)
 	IConsoleVariable* Role = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground"));
 	if (What == EMenuChoice::Play && Settings && Role)
 	{
-		Role->Set(Settings->bSquad ? 1 : 0, ECVF_SetByCode);
+		Role->Set(Settings->bSquad && !bHosting ? 1 : 0, ECVF_SetByCode);
 	}
 	// May take this widget off the screen: nothing may come after it
 	OnChoice.ExecuteIfBound(What);
@@ -655,7 +700,7 @@ int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	else if (Page == EMenuPage::Online)
 	{
 		Title = TEXT("ONLINE");
-		Under = TEXT("COVER THE SQUAD TOGETHER, UP TO FOUR PLANES");
+		Under = TEXT("COVER THE SQUAD TOGETHER, UP TO FOUR PLAYERS");
 	}
 	else if (Page == EMenuPage::Joining)
 	{
@@ -788,7 +833,8 @@ void SGunshipMenu::DrawControls(FSensorPaint& Pen) const
 	using namespace MenuLocal;
 	const FSlateFontInfo Font = FSensorPaint::Mono(14.f, 50);
 	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
-	const auto& Shown = Settings && Settings->bSquad && IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")) ? SquadKeys : Keys;
+	const int32 Flies = UAirSession::GetWish();
+	const auto& Shown = Flies == 1 ? HelicopterKeys : Flies == 2 ? JetKeys : Settings && Settings->bSquad && IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")) ? SquadKeys : Keys;
 	float Y = 370.f;
 	for (int32 Line = 0; Line < 9; ++Line)
 	{

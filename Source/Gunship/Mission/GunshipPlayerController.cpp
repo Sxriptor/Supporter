@@ -1,5 +1,6 @@
 #include "Mission/GunshipPlayerController.h"
 
+#include "Air/AirFlight.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -37,6 +38,27 @@ void AGunshipPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 	}
 	Hud.Reset();
 	Super::EndPlay(Reason);
+}
+
+void AGunshipPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	// Chosen in the menu of a guest, while waiting for the host
+	if (GetNetMode() == NM_Client && UAirSession::GetWish() != SentWish)
+	{
+		SentWish = UAirSession::GetWish();
+		ServerWish(static_cast<uint8>(SentWish));
+	}
+}
+
+void AGunshipPlayerController::ServerWish_Implementation(uint8 Wish)
+{
+	AirWish = FMath::Min<uint8>(Wish, 2);
+	if (UAirSession* Air = GetWorld()->GetSubsystem<UAirSession>())
+	{
+		// For somebody who comes in the middle of the mission
+		Air->SeatPlayer(*this);
+	}
 }
 
 void AGunshipPlayerController::SetupInputComponent()

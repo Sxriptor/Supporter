@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Audio/EnemyVoices.h"
 #include "GameFramework/Actor.h"
 #include "Shared/GunshipTypes.h"
 #include "SoundDirector.generated.h"
@@ -50,6 +51,7 @@ private:
 	void HandleCollapse(const FVector& Where);
 	void HandleMissile(const FVector& From);
 	void HandleFlares();
+	void HandleUnitKilled(AUnitBase* Unit, const FBlast& Cause);
 	void HandleUiSound(FName What);
 	void HandlePhase(EMissionPhase Phase);
 	void HandleRadio(FName Id);
@@ -58,6 +60,10 @@ private:
 	/** After a part of the real travel time, and quieter the further it is from where the camera looks. */
 	void PlayFromGround(FName Sound, const FVector& Where, float Volume, float Pitch, float Floor);
 	void PlayLateSounds();
+	/** A guest's own crew. The host's is in Mission/. */
+	void SayOwn(FName Line, double Pause);
+	void HandleVision(EVision Vision);
+	void DropCasing(FName Sound, double Delay, float Volume, float Pitch);
 	void WatchPlane();
 	void SetWarning(bool bOn);
 	void StopGun25(bool bTail);
@@ -87,6 +93,21 @@ private:
 	double LastCollapse = -10.0;
 	/** When the crew starts to load the 105, below 0 if not. */
 	double ReloadSoundAt = -1.0;
+	/** Spent brass on its way to the floor. */
+	struct FCasing
+	{
+		double Time = 0.0;
+		FName Sound;
+		float Volume = 1.f;
+		float Pitch = 1.f;
+	};
+	TArray<FCasing> Casings;
+	double FirstShot25 = -10.0;
+	FEnemyVoices EnemyVoices;
+	TMap<FName, double> OwnSaid;
+	EGunWeapon OwnGun = EGunWeapon::Gun25;
+	EVision OwnVision = EVision::Day;
+	bool bOwnMissile = false;
 	double WarningEnds = 0.0;
 	bool bGun25 = false;
 	bool bWarning = false;

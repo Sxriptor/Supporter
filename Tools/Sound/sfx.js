@@ -1,4 +1,4 @@
-// Guns, blasts, the plane, warnings and buttons. All made here from noise and sines.
+// Casings and loading come from recorded.js. Guns, blasts, the plane, warnings and buttons. All made here from noise and sines.
 'use strict';
 const S = require('./lib');
 const { sec, buf, lerp, smooth, curve, apply, fill, lp, hp, bp, white, pink, mix, sweep, modal, edges, room, drive, save, TAU } = S;
@@ -47,43 +47,21 @@ const guns = {
 		const r = S.rng(2), len = 1.1, o = buf(len);
 		mix(o, boom(190, 70, 0.01, 0.035), 0, 1.2); mix(o, puff(r, 'lp', 1400, 0.8, 0.0008, 0.02), 0, 1.1);
 		mix(o, sweep(len, t => 90 + 330 * E(-t / 0.5), t => smooth(0, 0.05, t) * E(-t / 0.3)), 0, 0.1);
-		mix(o, bits(0.5, r, t => 26 * (1 - t), () => clank(r, r.range(1700, 3000), 0.02)), 0.08, 0.12);
 		save('gun25_tail', room(o, 0.35, { size: 0.72, tail: 0.3, low: 80 }), { fadeOut: 0.4, squeeze: 1.4 });
 	},
 	gun40() {
 		const r = S.rng(3), o = buf(1.1);
 		mix(o, boom(150, 52, 0.022, 0.1), 0, 1.5); mix(o, puff(r, 'lp', 1100, 0.8, 0.001, 0.035), 0, 1.5);
 		mix(o, puff(r, 'bp', 2300, 0.8, 0.0005, 0.007), 0, 0.5);
-		mix(o, clank(r, 410, 0.05), 0.11, 0.24); mix(o, clank(r, 690, 0.04), 0.2, 0.16);
 		save('gun40', room(o, 0.22, { size: 0.68, tail: 0.3, low: 70 }), { fadeOut: 0.35, squeeze: 2 });
 	},
-	// Felt through the floor more than heard, then the breech slams back and everything loose rattles
+	// Felt through the floor more than heard
 	gun105() {
 		const r = S.rng(4), len = 3, n = sec(len), o = buf(len), w = S.wander(len, 13, r);
 		mix(o, boom(105, 31, 0.06, 0.38), 0, 1.7); mix(o, boom(210, 58, 0.03, 0.12), 0, 0.9);
 		mix(o, puff(r, 'lp', 700, 0.8, 0.002, 0.11), 0, 1.8); mix(o, puff(r, 'bp', 1700, 0.7, 0.0006, 0.012), 0, 0.5);
 		mix(o, apply(lp(pink(n, r), 170, 0.9), t => smooth(0.02, 0.15, t) * E(-t / 0.7) * (0.5 + 0.5 * w(t))), 0, 2);
-		mix(o, bits(1.1, r, t => 45 * E(-t / 0.4), () => clank(r, r.range(900, 2600), 0.018)), 0.06, 0.1);
-		mix(o, clank(r, 235, 0.14), 0.34, 0.42); mix(o, puff(r, 'bp', 900, 1, 0.001, 0.03), 0.34, 0.35); mix(o, clank(r, 330, 0.1), 0.47, 0.22);
 		save('gun105', room(o, 0.25, { size: 0.78, tail: 0.3, low: 60 }), { fadeOut: 0.6, squeeze: 2.2, lowCut: 22 });
-	},
-	// Breech opens, case out, shell in, breech shut
-	reload_105() {
-		const r = S.rng(5), len = 3.2, o = buf(len);
-		mix(o, clank(r, 300, 0.09), 0.05, 0.7); mix(o, puff(r, 'bp', 1200, 1, 0.002, 0.03), 0.05, 0.5);
-		mix(o, apply(bp(pink(sec(0.5), r), t => 900 + 500 * t, 1.5), t => sin(PI * t / 0.5) ** 2), 0.25, 0.8);
-		mix(o, clank(r, 820, 0.35), 0.72, 0.6); mix(o, clank(r, 860, 0.2), 0.95, 0.25); mix(o, clank(r, 845, 0.12), 1.08, 0.12);
-		mix(o, apply(bp(pink(sec(0.75), r), t => 420 + 700 * t, 1.3), t => smooth(0, 0.3, t) * (1 - smooth(0.6, 0.75, t))), 1.5, 1.2);
-		mix(o, boom(130, 70, 0.02, 0.05), 2.22, 0.9);
-		mix(o, clank(r, 245, 0.13), 2.5, 1); mix(o, boom(160, 62, 0.02, 0.07), 2.5, 1.1); mix(o, puff(r, 'bp', 1500, 0.9, 0.0008, 0.02), 2.5, 0.7); mix(o, clank(r, 520, 0.06), 2.63, 0.4);
-		save('reload_105', room(o, 0.2, { size: 0.66, tail: 0.01 }), { fadeOut: 0.3, squeeze: 1.4 });
-	},
-	clip_40() {
-		const r = S.rng(6), o = buf(0.8);
-		mix(o, apply(bp(pink(sec(0.18), r), 1500, 1.2), t => sin(PI * t / 0.18)), 0, 0.7);
-		mix(o, clank(r, 520, 0.06), 0.17, 0.8); mix(o, puff(r, 'bp', 1800, 1, 0.0006, 0.012), 0.17, 0.7); mix(o, boom(170, 90, 0.01, 0.03), 0.17, 0.6);
-		mix(o, clank(r, 740, 0.04), 0.4, 0.6); mix(o, puff(r, 'bp', 2400, 1, 0.0006, 0.009), 0.4, 0.5);
-		save('clip_40', room(o, 0.15, { size: 0.6, tail: 0.15 }), { fadeOut: 0.15, squeeze: 1.3 });
 	}
 };
 

@@ -42,11 +42,24 @@ Close the Unreal editor before you build. If Unreal is not in `C:\Program Files\
 | M | Marks |
 | Esc or P | Pause |
 
+## Roles
+
+ROLE in the menu decides who you are in the same mission. The menu's CONTROLS page always shows the keys of the chosen role.
+
+| Role | You |
+|---|---|
+| Gunner | aim the three guns of the gunship |
+| Helicopter | fly low over the squad with a gun and rockets |
+| Jet | make fast passes with a gun, rockets and a heat-seeking missile |
+| Squad | are one of the soldiers, and mark targets for the gunship. Not online yet |
+
+WINGMAN gives you a helicopter or jet flown by the computer. The enemy has some too.
+
 Friendly soldiers wear a strobe that blinks once a second. If it blinks, do not shoot it.
 
 ## Play with friends
 
-Up to four players, each with a plane of their own, over the same squad. If one plane is shot down, the mission is lost.
+Up to four players over the same squad, each as gunner, helicopter or jet, in any mix. If one of you is shot down, the mission is lost.
 Everybody needs the same version of the game.
 
 The host:
@@ -78,7 +91,7 @@ The code is under the [MIT licence](LICENSE). Two things in this repo are not co
 - **Map data** in `Content/Places`: Map data (c) [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the
   [ODbL](https://opendatacommons.org/licenses/odbl/). Heights come from Terrain Tiles on AWS (Mapzen and its sources).
   `outpost` is invented and does not use map data.
-- **Radio voices**: the recordings in `Tools/Sound/Voices` and the `vo_` sounds made from them were generated with ElevenLabs,
-  and its terms apply to them.
+- **Voices, casings and loading sounds**: the recordings in `Tools/Sound/Voices` and `Tools/Sound/Recorded` and the `vo_`, `case_`,
+  `clip_` and `reload_` sounds made from them were generated with ElevenLabs, and its terms apply to them.
 
 Unreal Engine is not part of this repo and has its own licence from Epic Games.

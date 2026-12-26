@@ -62,6 +62,8 @@ public:
 
 	/** Half a circle away from the first plane, for the second player and so on. */
 	void TakeSeat(int32 Seat);
+	/** Also for others who want to draw it. */
+	static FGunshipShell MakeShell(const FGunRound& Round);
 
 private:
 	struct FGunState
@@ -87,7 +89,6 @@ private:
 	/** This is the host's copy of a guest's plane. */
 	bool IsForGuest() const;
 	int32 GetPlayerNumber() const;
-	static FGunshipShell MakeShell(const FGunRound& Round);
 	void TickForGuest(float DeltaSeconds);
 	void SendOrbit();
 	UFUNCTION(Server, Reliable) void ServerFire(const TArray<FSentRound>& Rounds);

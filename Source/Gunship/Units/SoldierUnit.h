@@ -15,11 +15,12 @@ public:
 	virtual void TakeBlast(const FBlast& Blast) override;
 	virtual void NearMiss() override;
 	virtual float GetExposure() const override;
-	virtual bool IsTarget() const override { return bAlive && !bAboard; }
+	virtual bool IsTarget() const override { return bAlive && !bAboard && !bIndoors; }
 
 	virtual void OrderMove(const FVector& Where) override;
 	virtual void OrderHold() override;
 	virtual bool HasArrived() const override;
+	virtual void LeaveHouse(const FVector& Inside, const FVector& Door, float Delay) override;
 
 	bool HasOrder() const { return bOrder; }
 	/** cm, as the crow flies. */
@@ -75,6 +76,10 @@ private:
 	bool bHold = false;
 	bool bBoarding = false;
 	bool bAboard = false;
+	/** Still in the house it came from. */
+	bool bIndoors = false;
+	float LeaveIn = 0.f;
+	FVector Doorstep = FVector::ZeroVector;
 	FVector OrderPlace = FVector::ZeroVector;
 	FVector Goal = FVector::ZeroVector;
 	/** Path wanted again after this. */

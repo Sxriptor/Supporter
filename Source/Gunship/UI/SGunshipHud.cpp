@@ -1,6 +1,8 @@
 #include "UI/SGunshipHud.h"
 
+#include "Air/AirFlight.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
@@ -130,7 +132,8 @@ int32 SGunshipHud::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeom
 		return Pen.GetLayer();
 	}
 	// The gun camera's display. On the ground there is another one
-	if (Hub->Phase == EMissionPhase::Menu || UGunshipHub::IsOnFoot(Controller))
+	if (Hub->Phase == EMissionPhase::Menu || UGunshipHub::IsOnFoot(Controller)
+		|| (Hub->Plane && Hub->Plane->ActorHasTag(TEXT("AirPilot"))))
 	{
 		return LayerId;
 	}
@@ -511,6 +514,18 @@ void SGunshipHud::DrawMarks(FSensorPaint& Pen, const UGunshipHub& Hub, const FVe
 	{
 		return;
 	}
+	// Friends in the air, so nobody shoots through them, and enemies up there
+	for (TActorIterator<AAirFlight> It(Hub.GetWorld()); bMarks && It; ++It)
+	{
+		FVector2f At;
+		if (It->IsUp() && Project(Pen, It->GetActorLocation(), At))
+		{
+			Pen.Frame(At.X - 14.f, At.Y - 14.f, 28.f, 28.f, It->bHostile ? 3.f : 1.5f, Ink);
+			Pen.Text(At.X, At.Y - 36.f, FString::Printf(TEXT("%s%s %.0f M"), It->bHostile ? TEXT("ENEMY ") : TEXT(""), It->IsJet() ? TEXT("JET") : TEXT("HELICOPTER"),
+				FVector::Dist(Eye, It->GetActorLocation()) / 100.0), FSensorPaint::Mono(12.f, 60), 0.5f, Ink);
+		}
+	}
+
 	TArray<AUnitBase*> Squad;
 	Hub.Force->GetUnits(ETeam::Friendly, Squad);
 	FVector Middle = FVector::ZeroVector;

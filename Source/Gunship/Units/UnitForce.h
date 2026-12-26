@@ -63,6 +63,8 @@ public:
 	float GetDanger() const;
 	/** One bullet: the hit is a roll of the dice. */
 	void FireBullet(AGroundUnit& Shooter, const FVector& Muzzle, AGroundUnit& Victim, float Chance, float Damage);
+	/** Somebody of the squad would get hurt there. */
+	bool IsNearSquad(const FVector& Where, float Distance) const;
 	void FireRocket(AGroundUnit& Shooter, const FVector& From, const FVector& To, float FlySpeed);
 	void FireMissile(const FVector& From);
 	/** Goes off later, in Tick. Things that blow up because something blew up must use it. */

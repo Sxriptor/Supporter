@@ -179,7 +179,9 @@ void ASkyRig::Tick(float DeltaSeconds)
 			}
 		}
 	}
-	const bool bOnFoot = UGunshipHub::IsOnFoot(this);
+	const UGunshipHub* AirHub = UGunshipHub::Get(this);
+	const bool bOnFoot = UGunshipHub::IsOnFoot(this)
+		|| (AirHub && AirHub->Plane && AirHub->Plane->ActorHasTag(TEXT("AirPilot")));
 	if (bOnFoot != bShownOnFoot)
 	{
 		bShownOnFoot = bOnFoot;
@@ -188,7 +190,7 @@ void ASkyRig::Tick(float DeltaSeconds)
 		ApplyVision(Shown);
 	}
 	// Down there Ground/ sets them, for things that are near
-	if (!bOnFoot)
+	if (!UGunshipHub::IsOnFoot(this))
 	{
 		FitShadows();
 	}

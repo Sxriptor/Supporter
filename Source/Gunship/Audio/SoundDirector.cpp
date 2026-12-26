@@ -32,6 +32,7 @@ namespace SoundDirectorPrivate
 	const TCHAR* const Effects[] =
 	{
 		TEXT("gun25_loop"), TEXT("gun25_tail"), TEXT("gun40"), TEXT("gun105"), TEXT("reload_105"), TEXT("clip_40"),
+		TEXT("case_25"), TEXT("case_40_1"), TEXT("case_40_2"), TEXT("case_105_1"), TEXT("case_105_2"),
 		TEXT("blast_25"), TEXT("blast_40"), TEXT("blast_105"), TEXT("collapse"), TEXT("crack_far"),
 		TEXT("plane_loop"), TEXT("wind_loop"), TEXT("missile_whoosh"), TEXT("warning_loop"), TEXT("flares"), TEXT("plane_hit"),
 		TEXT("radio_in"), TEXT("radio_out"), TEXT("ui_click"), TEXT("ui_hover"), TEXT("ui_switch"), TEXT("ui_dry"),
@@ -123,9 +124,15 @@ void ASoundDirector::BeginPlay()
 		{
 			Loaded.Add(GameAudio::Find(SoundDirectorPrivate::VoiceName(Take)));
 		}
+		TArray<FName> Shouts;
+		FEnemyVoices::GetSounds(Shouts);
+		for (const FName Shout : Shouts)
+		{
+			Loaded.Add(GameAudio::Find(Shout));
+		}
 		Loaded.RemoveAll([](const TObjectPtr<USoundWave>& Wave) { return Wave == nullptr; });
 		UE_LOG(LogGunship, Log, TEXT("Sound: %d of %d waves found"), Loaded.Num(),
-			static_cast<int32>(UE_ARRAY_COUNT(SoundDirectorPrivate::Effects) + UE_ARRAY_COUNT(SoundDirectorPrivate::AllTakes)));
+			static_cast<int32>(UE_ARRAY_COUNT(SoundDirectorPrivate::Effects) + UE_ARRAY_COUNT(SoundDirectorPrivate::AllTakes)) + Shouts.Num());
 	}
 
 	Hub->OnShot.AddUObject(this, &ASoundDirector::HandleShot);
@@ -134,6 +141,8 @@ void ASoundDirector::BeginPlay()
 	Hub->OnCollapse.AddUObject(this, &ASoundDirector::HandleCollapse);
 	Hub->OnMissile.AddUObject(this, &ASoundDirector::HandleMissile);
 	Hub->OnFlares.AddUObject(this, &ASoundDirector::HandleFlares);
+	Hub->OnUnitKilled.AddUObject(this, &ASoundDirector::HandleUnitKilled);
+	Hub->OnVision.AddUObject(this, &ASoundDirector::HandleVision);
 	Hub->OnUiSound.AddUObject(this, &ASoundDirector::HandleUiSound);
 	Hub->OnPhase.AddUObject(this, &ASoundDirector::HandlePhase);
 	Hub->OnRadio.AddUObject(this, &ASoundDirector::HandleRadio);
@@ -153,6 +162,8 @@ void ASoundDirector::EndPlay(const EEndPlayReason::Type Reason)
 		Hub->OnCollapse.RemoveAll(this);
 		Hub->OnMissile.RemoveAll(this);
 		Hub->OnFlares.RemoveAll(this);
+		Hub->OnUnitKilled.RemoveAll(this);
+		Hub->OnVision.RemoveAll(this);
 		Hub->OnUiSound.RemoveAll(this);
 		Hub->OnPhase.RemoveAll(this);
 		Hub->OnRadio.RemoveAll(this);
@@ -196,6 +207,19 @@ void ASoundDirector::Tick(float DeltaSeconds)
 		ReloadSoundAt = -1.0;
 		GameAudio::Start(this, TEXT("reload_105"), 0.5f);
 	}
+	for (int32 Index = Casings.Num() - 1; Index >= 0; --Index)
+	{
+		if (Now() >= Casings[Index].Time)
+		{
+			const FCasing Casing = Casings[Index];
+			Casings.RemoveAt(Index);
+			GameAudio::Start(this, Casing.Sound, Casing.Volume, Casing.Pitch);
+		}
+	}
+	if (const UGunshipHub* Hub = UGunshipHub::Get(this))
+	{
+		EnemyVoices.Tick(*this, *Hub, Now());
+	}
 	WatchPlane();
 	PlayLateSounds();
 	UpdateRadio();
@@ -220,6 +244,7 @@ void ASoundDirector::HandleShot(EGunWeapon Weapon, const FVector& Muzzle)
 		if (!bGun25)
 		{
 			bGun25 = true;
+			FirstShot25 = Time;
 			if (IsValid(Gun25Loop))
 			{
 				Gun25Loop->Play();
@@ -235,11 +260,15 @@ void ASoundDirector::HandleShot(EGunWeapon Weapon, const FVector& Muzzle)
 		{
 			LastShot40 = Time;
 			GameAudio::Start(this, TEXT("gun40"), 0.75f * Quieter, FMath::FRandRange(0.95f, 1.05f));
+			DropCasing(FMath::RandBool() ? TEXT("case_40_1") : TEXT("case_40_2"), FMath::FRandRange(0.4, 0.55), 0.16f, FMath::FRandRange(0.9f, 1.06f));
 		}
 		break;
 	case EGunWeapon::Gun105:
 		GameAudio::Start(this, TEXT("gun105"), 1.f, FMath::FRandRange(0.97f, 1.03f));
-		ReloadSoundAt = Time + 1.6;
+		// Case out, a new shell in, breech shut: ends just before the gun is ready
+		DropCasing(FMath::RandBool() ? TEXT("case_105_1") : TEXT("case_105_2"), 1.7, 0.3f, FMath::FRandRange(0.94f, 1.04f));
+		ReloadSoundAt = Time + 4.5;
+		SayOwn(TEXT("reload_105"), 25.0);
 		break;
 	default:
 		break;
@@ -258,7 +287,55 @@ void ASoundDirector::StopGun25(bool bTail)
 		if (bTail)
 		{
 			GameAudio::Start(this, TEXT("gun25_tail"), 0.6f, FMath::FRandRange(0.97f, 1.03f));
+			// A few rounds leave nothing worth hearing
+			if (LastShot25 - FirstShot25 > 0.35)
+			{
+				DropCasing(TEXT("case_25"), 0.2, 0.14f, FMath::FRandRange(0.94f, 1.06f));
+			}
 		}
+	}
+}
+
+void ASoundDirector::DropCasing(FName Sound, double Delay, float Volume, float Pitch)
+{
+	// The guns are up there, a player on foot cannot hear their floor
+	if (!UGunshipHub::IsOnFoot(this) && Casings.Num() < 8)
+	{
+		Casings.Add({Now() + Delay, Sound, Volume, Pitch});
+	}
+}
+
+void ASoundDirector::SayOwn(FName Line, double Pause)
+{
+	UGunshipHub* Hub = UGunshipHub::Get(this);
+	const double* Last = OwnSaid.Find(Line);
+	if (!Hub || !UGunshipHub::IsGuest(this) || Hub->Phase != EMissionPhase::Playing || (Last && Now() - *Last < Pause))
+	{
+		return;
+	}
+	OwnSaid.Add(Line, Now());
+	Hub->Radio(Line);
+}
+
+void ASoundDirector::HandleVision(EVision Vision)
+{
+	const auto IsHot = [](EVision What) { return What == EVision::WhiteHot || What == EVision::BlackHot; };
+	if (Vision == EVision::Night && OwnVision != EVision::Night)
+	{
+		SayOwn(TEXT("vision_night"), 6.0);
+	}
+	else if (IsHot(Vision) && !IsHot(OwnVision))
+	{
+		SayOwn(TEXT("vision_thermal"), 6.0);
+	}
+	OwnVision = Vision;
+}
+
+void ASoundDirector::HandleUnitKilled(AUnitBase* Unit, const FBlast& Cause)
+{
+	if (const UGunshipHub* Hub = UGunshipHub::Get(this))
+	{
+		EnemyVoices.HearDeath(*this, *Hub, Unit, Now());
 	}
 }
 
@@ -272,8 +349,19 @@ void ASoundDirector::WatchPlane()
 		return;
 	}
 	const FSensorView View = Plane->GetView();
+	if (View.Weapon != OwnGun)
+	{
+		OwnGun = View.Weapon;
+		SayOwn(OwnGun == EGunWeapon::Gun25 ? TEXT("gun_25") : OwnGun == EGunWeapon::Gun40 ? TEXT("gun_40") : TEXT("gun_105"), 25.0);
+	}
+	if (bOwnMissile && !View.bMissileComing && View.Hull > LastHull - 0.01f && Plane->AreFlaresOut())
+	{
+		SayOwn(TEXT("missile_defeated"), 3.0);
+	}
+	bOwnMissile = View.bMissileComing;
 	if (View.Hull < LastHull - 0.01f)
 	{
+		SayOwn(TEXT("plane_hit"), 3.0);
 		GameAudio::Start(this, TEXT("plane_hit"), 1.f);
 		SetWarning(false);
 	}
@@ -323,9 +411,14 @@ void ASoundDirector::SetWarning(bool bOn)
 
 void ASoundDirector::HandleMissile(const FVector& From)
 {
-	bMissileSeen = false;
-	WarningEnds = Now() + 8.0;
-	SetWarning(true);
+	const UGunshipHub* Hub = UGunshipHub::Get(this);
+	if (!Hub || Hub->IsMissileForMe())
+	{
+		bMissileSeen = false;
+		WarningEnds = Now() + 8.0;
+		SetWarning(true);
+		SayOwn(TEXT("missile_warning"), 4.0);
+	}
 	GameAudio::PlayToward(this, TEXT("missile_whoosh"), From, 0.45f, FMath::FRandRange(0.95f, 1.05f));
 }
 
@@ -411,6 +504,10 @@ void ASoundDirector::PlayLateSounds()
 void ASoundDirector::HandleBlast(const FBlast& Blast)
 {
 	const double Time = Now();
+	if (const UGunshipHub* Hub = UGunshipHub::Get(this))
+	{
+		EnemyVoices.HearBlast(*this, *Hub, Blast, Time);
+	}
 	switch (Blast.Weapon)
 	{
 	case EGunWeapon::Gun25:
@@ -437,6 +534,10 @@ void ASoundDirector::HandleBlast(const FBlast& Blast)
 void ASoundDirector::HandleGroundShot(const FVector& From, const FVector& To, ETeam Team)
 {
 	const double Time = Now();
+	if (const UGunshipHub* Hub = Team == ETeam::Hostile ? UGunshipHub::Get(this) : nullptr)
+	{
+		EnemyVoices.HearShot(*this, *Hub, From, Time);
+	}
 	if (Time - LastCrack > 0.1)
 	{
 		LastCrack = Time;
@@ -486,6 +587,7 @@ void ASoundDirector::HandlePhase(EMissionPhase Phase)
 		StopGun25(false);
 		SetWarning(false);
 		ReloadSoundAt = -1.0;
+		Casings.Reset();
 	}
 	if (Phase == EMissionPhase::Menu || Phase == EMissionPhase::Loading)
 	{

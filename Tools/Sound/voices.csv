@@ -1,0 +1,171 @@
+Role,Usage,Cue,Take,Words,EnglishMeaning
+Commander,Radio,brief_1,1,"Nightjar, we're on station. See that squad down there? That's Badger. We're their cover.",
+Commander,Radio,brief_2,1,Watch for a flash every second. That's a friendly strobe. Keep your fire clear of those lights.,
+Commander,Radio,brief_3,1,Engage armed hostiles only. Stay with Badger until they're on that bird.,
+Commander,Radio,weapons_free,1,"Gunner, you're clear to fire.",
+Commander,Radio,weapons_free,2,Weapons free.,
+Gunner,Radio,kill_1,1,Target down.,
+Gunner,Radio,kill_1,2,He's down.,
+Gunner,Radio,kill_1,3,Got him.,
+Gunner,Radio,kill_multi,1,Multiple down.,
+Gunner,Radio,kill_multi,2,That got the group.,
+Gunner,Radio,kill_vehicle,1,Vehicle destroyed.,
+Gunner,Radio,kill_vehicle,2,Vehicle's out.,
+Gunner,Radio,good_hit,1,Good hit.,
+Gunner,Radio,good_hit,2,On target.,
+Gunner,Radio,good_hit,3,Solid hit.,
+Gunner,Radio,miss,1,Miss. Adjusting.,
+Gunner,Radio,miss,2,No hit.,
+Commander,Radio,danger_close,1,Watch those strobes. Badger's close.,
+Commander,Radio,danger_close,2,Too close to friendlies. Hold fire.,
+Commander,Radio,friendly_hit,1,Check fire! That's Badger!,
+Commander,Radio,friendly_hit,2,Cease fire! You're hitting our people!,
+Gunner,Radio,reload_105,1,Loading one-oh-five.,
+Gunner,Radio,reload_105,2,One-oh-five's reloading.,
+Gunner,Radio,reload_105,3,Big gun's loading.,
+Gunner,Radio,gun_25,1,Twenty-five ready.,
+Gunner,Radio,gun_25,2,Twenty-five up.,
+Gunner,Radio,gun_40,1,Forty ready.,
+Gunner,Radio,gun_40,2,Forty's up.,
+Gunner,Radio,gun_105,1,One-oh-five ready.,
+Gunner,Radio,gun_105,2,One-oh-five up.,
+Pilot,Radio,missile_warning,1,"Missile! Flares, now!",
+Pilot,Radio,missile_warning,2,Launch! Pop flares!,
+Pilot,Radio,missile_defeated,1,We're clear.,
+Pilot,Radio,missile_defeated,2,Missile missed.,
+Pilot,Radio,plane_hit,1,We're hit! I've still got her.,
+Pilot,Radio,plane_hit,2,Took a hit! Still flying.,
+Gunner,Radio,vision_night,1,Night vision on.,
+Gunner,Radio,vision_thermal,1,Thermal up.,
+Commander,Radio,idle_1,1,Keep an eye on those rooftops.,
+Commander,Radio,idle_1,2,Check the side streets.,
+Commander,Radio,idle_1,3,Find Badger's strobes again.,
+Radio Operator,Radio,squad_moving,1,Badger's moving.,
+Radio Operator,Radio,squad_moving,2,Badger reports they're on the move.,
+Radio Operator,Radio,squad_contact,1,Badger's taking fire!,
+Radio Operator,Radio,squad_contact,2,Contact on Badger!,
+Radio Operator,Radio,squad_pinned,1,Badger's pinned down. They need us now!,
+Radio Operator,Radio,squad_pinned,2,Squad can't move. They're under heavy fire!,
+Radio Operator,Radio,squad_vehicle,1,Badger reports a vehicle closing on them.,
+Radio Operator,Radio,squad_vehicle,2,Vehicle headed for Badger!,
+Radio Operator,Radio,squad_armor,1,Badger's calling out armor!,
+Radio Operator,Radio,squad_armor,2,Armor near the squad!,
+Radio Operator,Radio,squad_checkpoint,1,Badger made the checkpoint.,
+Radio Operator,Radio,squad_checkpoint,2,Squad's at the checkpoint.,
+Radio Operator,Radio,squad_lz,1,Badger's at the landing zone. They're ready for pickup.,
+Radio Operator,Radio,squad_man_down,1,Badger reports a man down!,
+Radio Operator,Radio,squad_man_down,2,We've lost one on the ground.,
+Radio Operator,Radio,squad_thanks,1,Badger says thanks for that one.,
+Radio Operator,Radio,squad_thanks,2,"They saw that, Gunner. They send their thanks.",
+Radio Operator,Radio,squad_aboard,1,Badger confirms they're aboard.,
+Pilot,Radio,helo_inbound,1,Ferry One's inbound. Keep the landing zone clear.,
+Pilot,Radio,helo_landing,1,Ferry One's on the ground. Watch your fire.,
+Pilot,Radio,helo_leaving,1,Ferry One's lifting off.,
+Commander,Radio,mission_won,1,"Lantern confirms Badger's out. Nice work, crew. Let's head home.",
+Commander,Radio,mission_lost,1,We've lost contact with Badger. Lantern's calling us home.,
+Commander,Radio,mission_lost_friendly_fire,1,Cease fire. We hit our own people. Guns locked. We're going home.,
+System,System,missile_warning,3,Missile incoming!,
+System,System,missile_warning,4,Missile launch detected.,
+System,System,missile_warning,5,Deploy flares.,
+System,System,missile_defeated,3,Missile evaded.,
+System,System,missile_defeated,4,Threat cleared.,
+System,System,plane_hit,3,Damage detected.,
+System,System,vision_night,2,Night vision enabled.,
+System,System,vision_thermal,2,Thermal imaging enabled.,
+Commander,Radio,danger_close,3,Hold it! Check the strobes.,
+Commander,Radio,danger_close,4,Watch your spacing. That's our squad down there.,
+Commander,Radio,idle_1,4,Don't lose them in the shadows.,
+Commander,Radio,idle_1,5,Take another look behind those buildings.,
+Commander,Radio,friendly_hit,3,Off the trigger! Those are ours!,
+Pilot,Radio,missile_warning,6,Flares! We've got a launch!,
+Pilot,Radio,missile_warning,7,Missile in the air!,
+Pilot,Radio,plane_hit,4,That shook us up. Still airborne.,
+Pilot,Radio,plane_hit,5,Felt that one!,
+Pilot,Radio,missile_defeated,5,Lost him. We're clear.,
+Pilot,Radio,missile_defeated,6,Went right past us.,
+Gunner,Radio,kill_1,4,He's down. Moving on.,
+Gunner,Radio,kill_1,5,One down.,
+Gunner,Radio,good_hit,4,Right on him.,
+Gunner,Radio,good_hit,5,That's a hit.,
+Gunner,Radio,miss,3,Off the mark.,
+Gunner,Radio,miss,4,No joy on that one.,
+Gunner,Radio,reload_105,4,Stand by on the big gun.,
+Radio Operator,Radio,squad_contact,3,Badger's calling for support!,
+Radio Operator,Radio,squad_contact,4,They're taking rounds down there!,
+Radio Operator,Radio,squad_pinned,3,Badger can't get out of cover.,
+Badger Lead,Radio,squad_moving,3,"Nightjar, Badger. We're moving out.",
+Badger Lead,Radio,squad_moving,4,We're on the move. Stay with us.,
+Badger Lead,Radio,squad_pinned,4,"Nightjar, we can't cross!",
+Badger Lead,Radio,squad_pinned,5,We're stuck here! Can you get them off us?,
+Badger Lead,Radio,squad_checkpoint,3,Badger here. We've made the checkpoint.,
+Badger Lead,Radio,squad_checkpoint,4,Checkpoint reached. Give us a second.,
+Badger Lead,Radio,squad_lz,2,"Ferry One, we're at the pickup. Where are you?",
+Badger Lead,Radio,squad_lz,3,Badger at the LZ. Ready to board.,
+Badger Lead,Radio,squad_aboard,2,"Badger's in! Go, go!",
+Badger Lead,Radio,squad_aboard,3,We're aboard! Get us up!,
+Badger Lead,Radio,squad_thanks,3,"Nightjar, you just saved my people.",
+Badger Lead,Radio,squad_thanks,4,That was close. Thanks for sticking with us.,
+Badger Two,Radio,squad_contact,5,Shots! We're taking shots!,
+Badger Two,Radio,squad_contact,6,"Nightjar, they're firing on us!",
+Badger Two,Radio,squad_contact,7,Contact! Everybody down!,
+Badger Two,Radio,squad_vehicle,3,We've got a vehicle coming straight at us!,
+Badger Two,Radio,squad_vehicle,4,"Nightjar, you see that vehicle?",
+Badger Two,Radio,squad_armor,3,That's armor! We need help down here!,
+Badger Two,Radio,squad_armor,4,"Armored contact! Nightjar, do you copy?",
+Badger Two,Radio,squad_man_down,3,Man down! Man down!,
+Badger Two,Radio,squad_man_down,4,We lost somebody!,
+Badger Two,Radio,squad_man_down,5,"Nightjar, we've got a man down!",
+Badger Two,Radio,squad_thanks,5,"Oh, I felt that one. Thanks, Nightjar.",
+Ferry One,Radio,helo_inbound,2,"Badger, Ferry One. We're coming in.",
+Ferry One,Radio,helo_inbound,3,"Nightjar, keep that LZ clear for us.",
+Ferry One,Radio,helo_inbound,4,Ferry One inbound for pickup.,
+Ferry One,Radio,helo_landing,2,We're down! Get in!,
+Ferry One,Radio,helo_landing,3,"Skids down. Come on, Badger!",
+Ferry One,Radio,helo_landing,4,"On the ground. Move, move!",
+Ferry One,Radio,helo_leaving,2,Ferry One lifting.,
+Ferry One,Radio,helo_leaving,3,"We're off the deck, Nightjar.",
+Ferry One,Radio,helo_leaving,4,Airborne. Thanks for the cover.,
+Lantern,Radio,mission_won,2,"Nightjar, Lantern. Badger's clear. Bring it home.",
+Lantern,Radio,mission_won,3,"Extraction confirmed. Well done, Nightjar.",
+Lantern,Radio,mission_lost,2,"Nightjar, we've lost Badger. Return to base.",
+Lantern,Radio,mission_lost,3,"Badger's gone silent. Nightjar, come home.",
+Lantern,Radio,mission_lost_friendly_fire,2,"Nightjar, guns locked. You fired on friendlies. Return to base.",
+Lookout,Local,enemy_ar_air,1,طيارة فوقنا!,Plane overhead!
+Lookout,Local,enemy_ar_air,2,شوفوا فوق!,Look up!
+Lookout,Local,enemy_ar_air,3,رجعت الطيارة!,The plane is back!
+Lookout,Local,enemy_ar_spot,1,هناك، عند الحيط!,There by the wall!
+Lookout,Local,enemy_ar_spot,2,شفتهم!,I saw them!
+Lookout,Local,enemy_ar_spot,3,ورا السيارة!,Behind the car!
+Lookout,Local,enemy_ar_taunt,1,شايفك!,I see you!
+Lookout,Local,enemy_ar_taunt,2,اطلع من هناك!,Come out of there!
+Rifleman,Local,enemy_ar_cover,1,انبطحوا!,Get down!
+Rifleman,Local,enemy_ar_cover,2,عالحيط، بسرعة!,"To the wall, quick!"
+Rifleman,Local,enemy_ar_cover,3,خبّوا حالكم!,Take cover!
+Rifleman,Local,enemy_ar_help,1,ساعدوني!,Help me!
+Rifleman,Local,enemy_ar_help,2,أنا هون!,I'm here!
+Rifleman,Local,enemy_ar_help,3,لا تتركوني!,Don't leave me!
+Rifleman,Local,enemy_ar_reply,1,وصل صوتك!,I hear you!
+Rifleman,Local,enemy_ar_reply,2,جاي، جاي!,"Coming, coming!"
+Leader,Local,enemy_ar_move,1,يلا يا جماعة، تحركوا!,"Come on everyone, move!"
+Leader,Local,enemy_ar_move,2,تعالوا من هون!,Come this way!
+Leader,Local,enemy_ar_move,3,بسرعة، بسرعة!,"Quick, quick!"
+Leader,Local,enemy_ar_check,1,وينكم؟,Where are you all?
+Leader,Local,enemy_ar_check,2,حدا سامعني؟,Can anyone hear me?
+Leader,Local,enemy_ar_check,3,ردّوا عليّ!,Answer me!
+Leader,Local,enemy_ar_cover,4,ادخلوا جوّا!,Get inside!
+Leader,Local,enemy_ar_cover,5,ابعدوا عن الشباك!,Stay away from the window!
+Patrol,Local,enemy_zh_air,1,头顶有飞机！,Plane overhead!
+Patrol,Local,enemy_zh_air,2,它又回来了！,It's back!
+Patrol,Local,enemy_zh_cover,1,趴下！,Get down!
+Patrol,Local,enemy_zh_cover,2,快进屋！,Get inside!
+Patrol,Local,enemy_zh_cover,3,找掩护！,Take cover!
+Patrol,Local,enemy_zh_help,1,救救我！,Help me!
+Patrol,Local,enemy_zh_help,2,有人听见吗？,Can anyone hear me?
+Patrol,Local,enemy_zh_taunt,1,我看见你了！,I see you!
+Patrol,Local,enemy_zh_taunt,2,出来！,Come out!
+Patrol,Local,enemy_zh_move,1,跟我走！,Follow me!
+Patrol,Local,enemy_zh_move,2,快跑！,Run!
+Lookout,Vocal effect,cry_startle,1,آه!,
+Rifleman,Vocal effect,cry_panic,1,آآآه!,
+Leader,Vocal effect,cry_startle,2,آخ!,
+Patrol,Vocal effect,cry_panic,2,啊！,

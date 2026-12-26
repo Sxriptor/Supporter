@@ -15,6 +15,8 @@ public:
 	void Open(const FPlaceData& Data, int32 House);
 
 	bool IsOpen(const FVector2D& Where) const;
+	/** Open, and connected to the middle of the town. */
+	bool IsReachable(const FVector2D& Where) const;
 	/** Corners of the way, without the start. False if there is none. Game thread only, it keeps its notes for the next call. */
 	bool FindWay(const FVector2D& From, const FVector2D& To, bool bRoads, TArray<FVector2D>& Out);
 	/** Somewhere that can be reached from the middle of the town. */

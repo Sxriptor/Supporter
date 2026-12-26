@@ -168,6 +168,8 @@ void ANetLink::HandleGroundShot(const FVector& From, const FVector& To, ETeam Te
 		Sent.From = From;
 		Sent.To = To;
 		Sent.Team = Team;
+		const UGunshipHub* Hub = UGunshipHub::Get(this);
+		Sent.Shooter = Hub ? Hub->Shooter : INDEX_NONE;
 	}
 }
 
@@ -232,6 +234,15 @@ void ANetLink::HandleMissile(const FVector& From)
 
 void ANetLink::HandleRadio(FName Line)
 {
+	// What the crew says about its own guns and its own plane is for that plane only. Guests say theirs themselves, see SoundDirector
+	const FString Text = Line.ToString();
+	for (const TCHAR* Own : {TEXT("gun_"), TEXT("vision_"), TEXT("reload_"), TEXT("plane_hit"), TEXT("missile_")})
+	{
+		if (Text.StartsWith(Own))
+		{
+			return;
+		}
+	}
 	SendRadio(Line);
 }
 
@@ -318,12 +329,15 @@ void ANetLink::SendCrowd_Implementation(const FNetCrowd& Crowd)
 	{
 		ShowBlast(Blast);
 	}
-	for (const FNetShot& Shot : Crowd.Shots)
-	{
-		Hub->OnGroundShot.Broadcast(Shot.From, Shot.To, Shot.Team);
-	}
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const int32 Me = Player && Player->PlayerState ? Player->PlayerState->GetPlayerId() : INDEX_NONE;
+	for (const FNetShot& Shot : Crowd.Shots)
+	{
+		if (Shot.Shooter == INDEX_NONE || Shot.Shooter != Me)
+		{
+			Hub->OnGroundShot.Broadcast(Shot.From, Shot.To, Shot.Team);
+		}
+	}
 	for (const FNetRound& Sent : Crowd.Rounds)
 	{
 		// Our own are on the screen already

@@ -76,6 +76,15 @@ void AMissionDirector::BeginPlay()
 	if (UGunshipHub* Hub = GetHub())
 	{
 		Hub->OnUnitKilled.AddUObject(this, &AMissionDirector::HandleKill);
+		Hub->OnAirKill.AddWeakLambda(this, [this](bool bJet)
+		{
+			if (UGunshipHub* AirHub = GetHub())
+			{
+				++AirHub->VehicleKills;
+				AirHub->Score += bJet ? 600 : 400;
+				Say(TEXT("kill_vehicle"), 5.f);
+			}
+		});
 		Hub->OnBlast.AddUObject(this, &AMissionDirector::HandleBlast);
 		Hub->OnShot.AddUObject(this, &AMissionDirector::HandleShot);
 		Hub->OnMissile.AddUObject(this, &AMissionDirector::HandleMissile);
@@ -156,12 +165,22 @@ void AMissionDirector::TickMenu()
 	}
 	NextAmbient = LegTime + 4.f;
 	// A few people on the streets, nobody to fight
-	FVector From, To;
-	if (Hub->Force->CountAlive(ETeam::Hostile) < 9 && FindSpot(FVector::ZeroVector, 2000.f, 40000.f, true, From) && FindSpot(FVector::ZeroVector, 2000.f, 40000.f, true, To))
+	FVector To;
+	if (Hub->Force->CountAlive(ETeam::Hostile) < 9 && FindSpot(FVector::ZeroVector, 2000.f, 40000.f, true, To))
 	{
 		const EUnitKind Kind = Random.FRand() < 0.25f ? EUnitKind::Technical : EUnitKind::Rifleman;
+		FVector Inside, From;
+		const bool bHouse = Kind == EUnitKind::Rifleman && Hub->Place && Hub->Place->FindDoor(FVector::ZeroVector, 2000.f, 40000.f, Random, Inside, From);
+		if (!bHouse && (Kind == EUnitKind::Rifleman || !FindWayIn(From)))
+		{
+			return;
+		}
 		if (AUnitBase* Unit = Hub->Force->SpawnUnit(Kind, ETeam::Hostile, From))
 		{
+			if (bHouse)
+			{
+				Unit->LeaveHouse(Inside, From, 0.f);
+			}
 			Unit->OrderMove(To);
 		}
 		return;
@@ -762,6 +781,7 @@ void AMissionDirector::Lose(const FString& Reason, FName Line)
 
 void AMissionDirector::PlanWave(int32 Number)
 {
+	if (UGunshipHub* AirHub = GetHub()) AirHub->OnAirWave.Broadcast(Number);
 	const float Scale = Difficulty == 0 ? 0.7f : Difficulty == 2 ? 1.35f : 1.f;
 	const auto Add = [this, Scale](EUnitKind Kind, int32 Count, float At, int32 Riders = 0)
 	{
@@ -850,56 +870,91 @@ void AMissionDirector::SendGroups()
 	}
 }
 
-bool AMissionDirector::FindHiddenSpot(bool bRoad, FVector& Out)
+bool AMissionDirector::FindHouse(FVector& OutInside, FVector& OutDoor)
 {
-	const FVector Eyes = Middle + FVector(0.0, 0.0, 160.0);
-	FVector Far = FVector::ZeroVector;
-	double FarDistance = 0.0;
-	for (int32 Try = 0; Try < 10; ++Try)
+	const UGunshipHub* Hub = GetHub();
+	if (!Hub->Place)
 	{
-		FVector Spot;
-		if (!FindSpot(Middle, MissionLocal::NearestSpawn, MissionLocal::FarthestSpawn, bRoad, Spot))
+		return false;
+	}
+	const FVector Eyes = Middle + FVector(0.0, 0.0, 160.0);
+	bool bFound = false;
+	for (int32 Try = 0; Try < 8; ++Try)
+	{
+		if (!Hub->Place->FindDoor(Middle, MissionLocal::NearestSpawn, MissionLocal::FarthestSpawn, Random, OutInside, OutDoor))
 		{
-			continue;
+			break;
 		}
-		const double Distance = FVector::Dist2D(Middle, Spot);
-		// Something between them and the squad, or at least a long way
-		if (Distance > 29000.0 || GetWorld()->LineTraceTestByChannel(Eyes, Spot + FVector(0.0, 0.0, 160.0), ECC_Visibility))
+		bFound = true;
+		// Best where the squad does not look at the door
+		if (GetWorld()->LineTraceTestByChannel(Eyes, OutDoor + FVector(0.0, 0.0, 160.0), ECC_Visibility))
 		{
-			Out = Spot;
-			return true;
-		}
-		if (Distance > FarDistance)
-		{
-			Far = Spot;
-			FarDistance = Distance;
+			break;
 		}
 	}
-	Out = Far;
-	return FarDistance > 20000.0;
+	return bFound;
+}
+
+bool AMissionDirector::FindWayIn(FVector& Out)
+{
+	const UGunshipHub* Hub = GetHub();
+	if (!Hub->Place)
+	{
+		return FindSpot(Middle, MissionLocal::NearestSpawn, MissionLocal::FarthestSpawn, true, Out);
+	}
+	const double Edge = Hub->Place->GetExtent();
+	double Best = -1.0;
+	for (int32 Try = 0; Try < 60; ++Try)
+	{
+		FVector Spot;
+		if (!Hub->Place->FindRoadPoint(Middle, MissionLocal::NearestSpawn, Edge * 3.0, Random, Spot))
+		{
+			break;
+		}
+		const double Out01 = FMath::Max(FMath::Abs(Spot.X), FMath::Abs(Spot.Y)) / Edge;
+		if (Out01 > Best)
+		{
+			Best = Out01;
+			Out = Spot;
+		}
+		if (Out01 > 0.96)
+		{
+			break;
+		}
+	}
+	return Best > 0.8;
 }
 
 bool AMissionDirector::SendGroup(const FGroup& Group)
 {
+	// Nobody appears in the open: people come out of houses, vehicles drive in from the edge of the town
 	UGunshipHub* Hub = GetHub();
-	FVector Spot;
-	// Missile teams need the sky, cars need a road
-	if (!FindHiddenSpot(Group.Kind != EUnitKind::MissileTeam, Spot))
+	const bool bVehicle = MissionLocal::IsVehicle(Group.Kind);
+	FVector Inside, Spot;
+	const bool bHouse = !bVehicle && FindHouse(Inside, Spot);
+	if (!bHouse && !FindWayIn(Spot))
 	{
-		UE_LOG(LogGunship, Verbose, TEXT("No place for a group"));
+		UE_LOG(LogGunship, Log, TEXT("No house and no road for a group"));
 		return false;
 	}
-	if (Group.Kind == EUnitKind::Truck)
+	if (!bHouse && (!bVehicle || Group.Kind == EUnitKind::Truck))
 	{
-		return Hub->Force->SpawnTruck(Spot, Middle, Group.Riders) != nullptr;
+		// No house left for them: they get a lift
+		UE_LOG(LogGunship, Log, TEXT("Sent a truck in by road, %.0f m from the middle"), Spot.Size2D() * 0.01);
+		return Hub->Force->SpawnTruck(Spot, Middle, bVehicle ? Group.Riders : Group.Count) != nullptr;
 	}
 	int32 Sent = 0;
 	for (int32 Index = 0; Index < Group.Count; ++Index)
 	{
-		AUnitBase* Unit = Hub->Force->SpawnUnit(Group.Kind, ETeam::Hostile, Beside(Spot, Index, MissionLocal::IsVehicle(Group.Kind) ? 1200.f : 320.f));
+		AUnitBase* Unit = Hub->Force->SpawnUnit(Group.Kind, ETeam::Hostile, bHouse ? Spot : Beside(Spot, Index, 1200.f));
 		if (!Unit)
 		{
 			continue;
+		}
+		if (bHouse)
+		{
+			// One after the other through the same door
+			Unit->LeaveHouse(Inside, Spot, 0.5f + Index * 0.7f);
 		}
 		++Sent;
 		FVector Target;
@@ -909,6 +964,7 @@ bool AMissionDirector::SendGroup(const FGroup& Group)
 			LastOrder.Add(Unit, Now());
 		}
 	}
+	UE_LOG(LogGunship, Log, TEXT("Sent %d %s, %.0f m from the squad"), Sent, bHouse ? TEXT("out of a house") : TEXT("in by road"), FVector::Dist2D(Middle, Spot) * 0.01);
 	return Sent > 0;
 }
 
@@ -1123,7 +1179,10 @@ void AMissionDirector::HandleShot(EGunWeapon Weapon, const FVector& Muzzle)
 
 void AMissionDirector::HandleMissile(const FVector& From)
 {
-	Say(TEXT("missile_warning"), 4.f);
+	if (const UGunshipHub* Hub = GetHub(); Hub && Hub->IsMissileForMe())
+	{
+		Say(TEXT("missile_warning"), 4.f);
+	}
 }
 
 void AMissionDirector::HandleVision(EVision Vision)

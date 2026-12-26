@@ -13,7 +13,7 @@ build the same thing. Not a programmer? Ideas and bug reports help too: open an 
 ## Easy places to start
 
 - **A new town**: one command, see [Docs/PLACES.md](Docs/PLACES.md).
-- **A sound**: the effects are made in code in `Tools/Sound/sfx.js`.
+- **A sound**: most effects are made in code in `Tools/Sound/sfx.js`, casings and loading are cut from recordings by `Tools/Sound/recorded.js`, voices by `Tools/Sound/radio.js`.
 - **A vehicle or a prop**: models are made in code with `Shared/LowPoly.h`. Look at `Units/UnitModels.cpp`.
 
 ## Where things are

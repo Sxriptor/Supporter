@@ -6,6 +6,9 @@
 #include "GunshipHub.generated.h"
 
 DECLARE_MULTICAST_DELEGATE(FOnHubEvent);
+#define GUNSHIP_AIR_EVENTS 1
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnAirWave, int32);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnAirKill, bool);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnBlast, const FBlast&);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnShot, EGunWeapon, const FVector& /*Muzzle*/);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnUnitKilled, AUnitBase*, const FBlast& /*Cause*/);
@@ -60,11 +63,17 @@ public:
 
 	/** Whom the last missile is after, set just before OnMissile. */
 	TWeakObjectPtr<AActor> MissilePrey;
+	bool IsMissileForMe() const { return !MissilePrey.IsValid() || MissilePrey.Get() == Plane; }
+	/** Online: the player whose tracer OnGroundShot is about, set just around it. */
+	int32 Shooter = INDEX_NONE;
 
 	//~ Events
 	FOnHubEvent OnPlaceReady;
 	/** Use Explode() to send it. */
 	FOnBlast OnBlast;
+	FOnAirWave OnAirWave;
+	FOnAirKill OnAirKill;
+	FOnHubEvent OnClearAir;
 	/** One of the plane's guns fired. */
 	FOnShot OnShot;
 	/** Somebody on the ground fired a rifle or machine gun: tracers and distant cracks. */

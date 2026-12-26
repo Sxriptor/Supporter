@@ -264,7 +264,9 @@ void AVehicleUnit::Drive(float Dt)
 		const FVector Way = Path[PathAt] - Here;
 		WantYaw = static_cast<float>(Way.ToOrientationRotator().Yaw);
 		const float Off = FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, WantYaw));
-		Want = TopSpeed * (Off > 60.f ? 0.18f : Off > 25.f ? 0.4f : 1.f);
+		// In a hurry on the way into town
+		const float Hurry = Distance > 25000.f ? 1.7f : 1.f;
+		Want = TopSpeed * Hurry * (Off > 60.f ? 0.18f : Off > 25.f ? 0.4f : 1.f);
 		if (PathAt + 1 >= Path.Num())
 		{
 			Want = FMath::Min(Want, 200.f + static_cast<float>(Way.Size2D()));

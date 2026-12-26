@@ -177,9 +177,18 @@ void ASoldierUnit::FollowOrder()
 
 // ---------------------------------------------------------------- thinking
 
+void ASoldierUnit::LeaveHouse(const FVector& Inside, const FVector& Door, float Delay)
+{
+	bIndoors = true;
+	LeaveIn = Delay;
+	Doorstep = Door;
+	Yaw = static_cast<float>((Door - Inside).ToOrientationRotator().Yaw);
+	SetActorLocationAndRotation(Inside, FRotator(0.0, Yaw, 0.0));
+}
+
 void ASoldierUnit::Think(float Gap)
 {
-	if (bAboard)
+	if (bAboard || bIndoors)
 	{
 		return;
 	}
@@ -451,6 +460,12 @@ void ASoldierUnit::Fight(float Dt)
 			// Mostly close, seldom exact
 			FVector End = Enemy->GetActorLocation() + FVector(Roll(-450.f, 450.f), Roll(-450.f, 450.f), 0.f);
 			End.Z = GetForce().Ground(End) + 40.0;
+			// The blast reaches 5 m
+			if (Team == ETeam::Friendly && GetForce().IsNearSquad(End, 800.f))
+			{
+				BurstIn = 1.f;
+				return;
+			}
 			GetForce().FireRocket(*this, GetMuzzle(), End, 5500.f);
 			return;
 		}
@@ -476,6 +491,24 @@ void ASoldierUnit::Live(float Dt)
 {
 	if (bAboard)
 	{
+		return;
+	}
+	if (bIndoors)
+	{
+		LeaveIn -= Dt;
+		if (LeaveIn <= 0.f)
+		{
+			// Straight out: the way finder knows nothing of the inside
+			FVector Here = GetActorLocation();
+			const FVector Way = Doorstep - Here;
+			const double Left = Way.Size2D();
+			Speed = FMath::FInterpConstantTo(Speed, 380.f, Dt, 1100.f);
+			Here += Way.GetSafeNormal2D() * FMath::Min(static_cast<double>(Speed * Dt), Left);
+			Here.Z = GetForce().Ground(Here);
+			SetActorLocation(Here);
+			bIndoors = Left > 40.0;
+		}
+		Pose(Dt);
 		return;
 	}
 	AskIn -= Dt;

@@ -104,6 +104,53 @@ bool APlaceWorld::FindOpenPoint(const FVector& Near, float MinDistance, float Ma
 	return true;
 }
 
+bool APlaceWorld::FindDoor(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutInside, FVector& OutDoor) const
+{
+	if (!Built || Built->Data.Houses.IsEmpty())
+	{
+		return false;
+	}
+	const TArray<FPlaceHouse>& Houses = Built->Data.Houses;
+	const int32 First = Random.RandHelper(Houses.Num());
+	for (int32 Next = 0; Next < Houses.Num(); ++Next)
+	{
+		const FPlaceHouse& House = Houses[(First + Next) % Houses.Num()];
+		const double Distance = FVector2D::Distance(House.Middle, FVector2D(Near));
+		const bool bHome = House.Kind == EPlaceHouse::House || House.Kind == EPlaceHouse::Industrial || House.Kind == EPlaceHouse::Public;
+		if (!bHome || Distance < MinDistance || Distance > MaxDistance || House.Area < 25.0 || House.Damage == EPlaceDamage::Ruin || House.Damage == EPlaceDamage::Rubble)
+		{
+			continue;
+		}
+		const int32 Corners = House.Foot.Num();
+		const int32 FirstWall = Random.RandHelper(Corners);
+		for (int32 Turn = 0; Turn < Corners; ++Turn)
+		{
+			const FVector2D& From = House.Foot[(FirstWall + Turn) % Corners];
+			const FVector2D& To = House.Foot[(FirstWall + Turn + 1) % Corners];
+			const FVector2D Along = (To - From).GetSafeNormal();
+			const FVector2D Out(Along.Y, -Along.X);
+			const FVector2D Wall = (From + To) * 0.5;
+			const FVector2D Inside = Wall - Out * 150.0;
+			if (FVector2D::Distance(From, To) < 250.0 || !House.Contains(Inside) || House.Contains(Wall + Out * 50.0))
+			{
+				continue;
+			}
+			// The squares right beside a house are closed, so the street begins a few steps out
+			for (double Way = 150.0; Way <= 750.0; Way += 100.0)
+			{
+				const FVector2D Door = Wall + Out * Way;
+				if (Built->Grid.IsReachable(Door))
+				{
+					OutDoor = FVector(Door, GroundZ(Door.X, Door.Y));
+					OutInside = FVector(Inside, GroundZ(Inside.X, Inside.Y));
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
 bool APlaceWorld::FindRoadPoint(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutPoint) const
 {
 	FVector2D Found;

@@ -264,6 +264,12 @@ bool FPlaceGrid::IsOpen(const FVector2D& Where) const
 	return Index != INDEX_NONE && Free(Index);
 }
 
+bool FPlaceGrid::IsReachable(const FVector2D& Where) const
+{
+	const int32 Index = IndexAt(Where);
+	return Index != INDEX_NONE && Free(Index) && (Flags[Index] & Main) && !(Flags[Index] & Rubble);
+}
+
 int32 FPlaceGrid::NearestMain(int32 Index) const
 {
 	if (Index == INDEX_NONE)

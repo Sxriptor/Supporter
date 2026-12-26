@@ -56,6 +56,8 @@ struct FNetShot
 	UPROPERTY() FVector_NetQuantize From = FVector::ZeroVector;
 	UPROPERTY() FVector_NetQuantize To = FVector::ZeroVector;
 	UPROPERTY() ETeam Team = ETeam::Friendly;
+	/** A player, or -1. */
+	UPROPERTY() int32 Shooter = INDEX_NONE;
 };
 
 USTRUCT()

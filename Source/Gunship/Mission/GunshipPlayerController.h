@@ -19,9 +19,17 @@ class AGunshipPlayerController : public APlayerController
 public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void PlayerTick(float DeltaTime) override;
 	virtual void SetupInputComponent() override;
+	/** Host: what this guest wants to fly, see UAirSession::GetWish. */
+	int32 GetAirWish() const { return AirWish; }
 
 private:
+	UFUNCTION(Server, Reliable) void ServerWish(uint8 Wish);
+	uint8 AirWish = 0;
+	/** What the host knows. */
+	int32 SentWish = 0;
+
 	void HandlePhase(EMissionPhase Phase);
 	void HandleChoice(EMenuChoice Choice);
 	void OpenMenu(EMenuPage Page);

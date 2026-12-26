@@ -276,6 +276,7 @@ void AUnitForce::CallPickup(const FVector& Where)
 
 void AUnitForce::ClearAll()
 {
+	if (UGunshipHub* AirHub = UGunshipHub::Get(this)) AirHub->OnClearAir.Broadcast();
 	const TArray<TObjectPtr<AGroundUnit>> Old = MoveTemp(Units);
 	Units.Reset();
 	Pickup = nullptr;
@@ -674,6 +675,18 @@ void AUnitForce::FireRocket(AGroundUnit& Shooter, const FVector& From, const FVe
 	}
 }
 
+bool AUnitForce::IsNearSquad(const FVector& Where, float Distance) const
+{
+	for (const AGroundUnit* Unit : Units)
+	{
+		if (IsValid(Unit) && Unit->Team == ETeam::Friendly && Unit->IsAlive() && FVector::Dist(Unit->GetActorLocation(), Where) < Distance)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void AUnitForce::AddRocket(AActor* Shooter, ETeam Team, const FVector& From, const FVector& To, float FlySpeed)
 {
 	FFlyer& Flyer = Flyers.AddDefaulted_GetRef();
@@ -808,7 +821,15 @@ void AUnitForce::StepFlyers(float Dt)
 		Flyer.At += Flyer.Velocity * Dt;
 		if (!Flyer.bMissile)
 		{
-			const FCollisionQueryParams Params(SCENE_QUERY_STAT(GunshipRocket), false, Flyer.Shooter.Get());
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(GunshipRocket), false, Flyer.Shooter.Get());
+			for (const AGroundUnit* Unit : Units)
+			{
+				// Past the own people, not into their backs
+				if (IsValid(Unit) && Unit->Team == Flyer.Team)
+				{
+					Params.AddIgnoredActor(Unit);
+				}
+			}
 			FHitResult Hit;
 			if (World && World->LineTraceSingleByChannel(Hit, Old, Flyer.At, ECC_Visibility, Params))
 			{

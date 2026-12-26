@@ -44,6 +44,7 @@ public:
 	virtual bool FindPath(const FVector& From, const FVector& To, TArray<FVector>& OutPath, bool bPreferRoads = false) const override;
 	virtual bool IsOpen(const FVector& Where) const override;
 	virtual bool FindOpenPoint(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutPoint) const override;
+	virtual bool FindDoor(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutInside, FVector& OutDoor) const override;
 	virtual bool FindRoadPoint(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutPoint) const override;
 
 	virtual void Tick(float DeltaSeconds) override;

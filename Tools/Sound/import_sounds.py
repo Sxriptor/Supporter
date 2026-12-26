@@ -1,4 +1,4 @@
-# Imports SoundSource/*.wav to /Game/Gunship/Sounds, over what is there. With the editor closed:
+# Imports SoundSource/*.wav to /Game/Gunship/Sounds, over what is there, if the .wav is newer. With the editor closed:
 #   UnrealEditor-Cmd.exe <full path>/Gunship.uproject -run=pythonscript -script=<full path>/Tools/Sound/import_sounds.py
 # Needs PythonScriptPlugin, or add -EnablePlugins=PythonScriptPlugin.
 import glob
@@ -42,8 +42,14 @@ def import_one(path):
     return wave
 
 
+def is_new(path):
+    name = os.path.splitext(os.path.basename(path))[0]
+    asset = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Gunship", "Sounds", name + ".uasset")
+    return not os.path.exists(asset) or os.path.getmtime(asset) < os.path.getmtime(path)
+
+
 def main():
-    files = sorted(glob.glob(os.path.join(SOURCE, "*.wav")))
+    files = [path for path in sorted(glob.glob(os.path.join(SOURCE, "*.wav"))) if is_new(path)]
     failed = 0
     for path in files:
         try:
