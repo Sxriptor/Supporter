@@ -12,10 +12,11 @@
 namespace EffectsLocal
 {
 	/** Pieces of each kind, in the order of EPool. */
-	static constexpr int32 Room[] = {160, 340, 220, 64, 110, 6};
+	static constexpr int32 Room[] = {360, 560, 220, 64, 110, 6, 90, 110};
 	static constexpr int32 CraterRoom = 32;
-	static constexpr int32 LightRoom = 4;
-	static constexpr int32 BurningRoom = 8;
+	static constexpr int32 LightRoom = 8;
+	static constexpr int32 BurningRoom = 12;
+	static constexpr int32 TankRoom = 14;
 	/** Free pieces wait at this size: nothing to see, but no singular matrix either. */
 	static constexpr double Tiny = 0.0001;
 	/** cm/s */
@@ -83,6 +84,15 @@ namespace EffectsLocal
 		});
 	}
 
+	/** Upright, 1 m in radius and in height, on the ground. */
+	static UStaticMesh* TankMesh()
+	{
+		return LowPoly::GetMesh(TEXT("FxTank"), [](FLowPoly& Model)
+		{
+			Model.AddBar(FVector::ZeroVector, FVector(0.0, 0.0, 100.0), 100.0, 100.0, FLinearColor::Gray, 12);
+		});
+	}
+
 	static UStaticMesh* CraterMesh()
 	{
 		return LowPoly::GetMesh(TEXT("FxCrater"), [](FLowPoly& Model)
@@ -139,6 +149,21 @@ AEffects::AEffects()
 		Mesh->SetVisibility(false);
 		CraterMeshes.Add(Mesh);
 	}
+	for (int32 Index = 0; Index < EffectsLocal::TankRoom; ++Index)
+	{
+		UStaticMeshComponent* Mesh = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("TankSkin%d"), Index));
+		Mesh->SetupAttachment(Root);
+		Mesh->SetMobility(EComponentMobility::Movable);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetCanEverAffectNavigation(false);
+		Mesh->SetCastShadow(false);
+		Mesh->bRenderInMainPass = false;
+		Mesh->bRenderInDepthPass = false;
+		Mesh->SetVisibility(false);
+		TankSkins.Add(Mesh);
+	}
+	Meshes[PlumeHot]->bRenderInMainPass = Meshes[PlumeWarm]->bRenderInMainPass = false;
+	Meshes[PlumeHot]->bRenderInDepthPass = Meshes[PlumeWarm]->bRenderInDepthPass = false;
 	for (int32 Index = 0; Index < EffectsLocal::LightRoom; ++Index)
 	{
 		UPointLightComponent* Light = CreateDefaultSubobject<UPointLightComponent>(*FString::Printf(TEXT("Light%d"), Index));
@@ -155,8 +180,8 @@ void AEffects::BeginPlay()
 {
 	Super::BeginPlay();
 
-	UStaticMesh* Shapes[PoolCount] = {EffectsLocal::PuffMesh(), EffectsLocal::PuffMesh(), EffectsLocal::LumpMesh(), EffectsLocal::BallMesh(), EffectsLocal::BarMesh(), EffectsLocal::RingMesh()};
-	static const TCHAR* Paints[PoolCount] = {TEXT("M_Fire"), TEXT("M_Smoke"), nullptr, TEXT("M_Glow"), TEXT("M_Glow"), TEXT("M_Glow")};
+	UStaticMesh* Shapes[PoolCount] = {EffectsLocal::PuffMesh(), EffectsLocal::PuffMesh(), EffectsLocal::LumpMesh(), EffectsLocal::BallMesh(), EffectsLocal::BarMesh(), EffectsLocal::RingMesh(), EffectsLocal::PuffMesh(), EffectsLocal::PuffMesh()};
+	static const TCHAR* Paints[PoolCount] = {TEXT("M_Fire"), TEXT("M_Smoke"), nullptr, TEXT("M_Glow"), TEXT("M_Glow"), TEXT("M_Glow"), nullptr, nullptr};
 	for (int32 Kind = 0; Kind < PoolCount; ++Kind)
 	{
 		UInstancedStaticMeshComponent* Mesh = Meshes[Kind];
@@ -191,6 +216,12 @@ void AEffects::BeginPlay()
 	}
 	Heat::Set(Meshes[Fire], 1.f);
 	Heat::Set(Meshes[Dirt], 0.4f);
+	Heat::Set(Meshes[PlumeHot], 0.62f);
+	Heat::Set(Meshes[PlumeWarm], 0.27f);
+	for (UStaticMeshComponent* Skin : TankSkins)
+	{
+		Skin->SetStaticMesh(EffectsLocal::TankMesh());
+	}
 
 	for (UStaticMeshComponent* Mesh : CraterMeshes)
 	{
@@ -206,6 +237,7 @@ void AEffects::BeginPlay()
 		Hub->OnUnitKilled.AddUObject(this, &AEffects::OnUnitKilled);
 		Hub->OnGroundShot.AddUObject(this, &AEffects::OnGroundShot);
 		Hub->OnMissile.AddUObject(this, &AEffects::OnMissile);
+		Hub->OnTank.AddUObject(this, &AEffects::OnTank);
 	}
 }
 
@@ -260,7 +292,13 @@ void AEffects::Tick(float DeltaSeconds)
 			Burning.NextSmoke = 0.42f;
 			AddSmoke(Burning.Place + FVector(0.0, 0.0, 280.0), FVector(EffectsLocal::Range(-60.f, 60.f), EffectsLocal::Range(-60.f, 60.f), EffectsLocal::Range(480.f, 640.f)) + EffectsLocal::Wind,
 				1.6 * Strong, EffectsLocal::Range(6.f, 8.f) * Strong, EffectsLocal::Range(6.f, 8.f), 0.6f, 0.06f, 0.35f);
+			AddPlume(Burning.Place + FVector(0.0, 0.0, 250.0), 1.7 * Strong, 520.f);
 		}
+	}
+
+	for (int32 Index = 0; Index < Tanks.Num(); ++Index)
+	{
+		RunTank(Tanks[Index], TankSkins[Index], DeltaSeconds);
 	}
 
 	for (int32 Kind = 0; Kind < PoolCount; ++Kind)
@@ -364,6 +402,11 @@ void AEffects::MovePool(int32 Kind, float DeltaSeconds)
 			break;
 		case Dirt:
 			Scale *= 1.f - FMath::SmoothStep(0.8f, 1.f, T);
+			break;
+		case PlumeHot:
+		case PlumeWarm:
+			// Cools to nothing instead of going out
+			Scale *= 1.f - FMath::SmoothStep(0.45f, 1.f, T);
 			break;
 		case Glow:
 		case Ring:
@@ -607,6 +650,10 @@ void AEffects::BigBurst(const FVector& Place)
 		const FVector Way(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
 		AddSmoke(Place + Way * 500.0 + FVector(0.0, 0.0, 180.0), Way * EffectsLocal::Range(500.f, 900.f) + EffectsLocal::Wind * 0.7 + FVector(0.0, 0.0, 60.0), 4.0, EffectsLocal::Range(9.f, 13.f), EffectsLocal::Range(8.f, 14.f), 0.42f, EffectsLocal::Range(0.6f, 0.9f), 0.2f, 0.05f);
 	}
+	for (int32 Index = 0; Index < 5; ++Index)
+	{
+		AddPlume(Middle + EffectsLocal::UpperHalf() * 400.0, EffectsLocal::Range(3.5f, 5.f), EffectsLocal::Range(500.f, 1200.f));
+	}
 	AddCrater(Place, 9.0, 0.9f, 35.f);
 }
 
@@ -624,6 +671,166 @@ void AEffects::OnCollapse(const FVector& Where)
 	for (int32 Index = 0; Index < 16; ++Index)
 	{
 		AddDirt(Place + FVector(0.0, 0.0, 300.0), EffectsLocal::UpperHalf() * FVector(1000.0, 1000.0, 1300.0), EffectsLocal::Range(0.3f, 0.8f), EffectsLocal::Range(1.6f, 2.6f), static_cast<float>(Place.Z) - 10.f);
+	}
+	// Something in there always burns for a while
+	AddBurning(Place + FVector(0.0, 0.0, 120.0), nullptr, EffectsLocal::Range(20.f, 32.f), 1.5f);
+}
+
+void AEffects::AddPlume(const FVector& Place, double Size, float Rise)
+{
+	const auto Puff = [&](EPool Kind, double Up, double From, double To, float Life)
+	{
+		const FVector Side(EffectsLocal::Range(-90.f, 90.f), EffectsLocal::Range(-90.f, 90.f), Rise);
+		FEffectBit& Bit = Add(Kind, Place + FVector(0.0, 0.0, Up), Side + EffectsLocal::Wind, From, To, Life);
+		Bit.Turn = FRotator(EffectsLocal::Range(0.f, 360.f), EffectsLocal::Range(0.f, 360.f), 0.f).Quaternion();
+		Bit.Drag = 0.25f;
+	};
+	Puff(PlumeHot, 0.0, Size * 0.7, Size, EffectsLocal::Range(0.8f, 1.3f));
+	Puff(PlumeWarm, Size * 120.0, Size * 0.9, Size * 1.9, EffectsLocal::Range(2.6f, 4.2f));
+}
+
+void AEffects::OnTank(const FTankHurt& Hurt)
+{
+	int32 Index = Tanks.IndexOfByPredicate([&Hurt](const FTankSite& Each) { return Each.Hurt.Id == Hurt.Id; });
+	if (Index == INDEX_NONE)
+	{
+		if (Tanks.Num() < TankSkins.Num())
+		{
+			Index = Tanks.AddDefaulted();
+		}
+		else
+		{
+			// The coldest one is missed least
+			Index = 0;
+			for (int32 Other = 1; Other < Tanks.Num(); ++Other)
+			{
+				Index = Tanks[Other].Heat < Tanks[Index].Heat ? Other : Index;
+			}
+			Tanks[Index] = FTankSite();
+		}
+	}
+	FTankSite& Site = Tanks[Index];
+	const bool bWorse = Hurt.Stage > Site.Hurt.Stage;
+	Site.Hurt = Hurt;
+	if (bWorse || Hurt.Stage == 1)
+	{
+		Site.Age = 0.f;
+	}
+	if (Site.Leaks.Num() >= 4)
+	{
+		Site.Leaks.RemoveAt(0);
+		Site.Ways.RemoveAt(0);
+	}
+	Site.Leaks.Add(Hurt.Leak);
+	Site.Ways.Add(Hurt.Out);
+
+	// Burnt fuel leaves a low hot floor, a standing tank is hot up to its roof
+	const double Height = Hurt.Stage == 3 ? 160.0 : Hurt.Height + 45.0;
+	const double Wide = Hurt.Radius * (Hurt.Stage == 3 ? 1.12 : 1.015);
+	TankSkins[Index]->SetWorldTransform(FTransform(FQuat::Identity, Hurt.Middle, FVector(Wide, Wide, Height) / 100.0));
+	TankSkins[Index]->SetVisibility(true);
+
+	if (Hurt.Stage == 3 && bWorse)
+	{
+		// The fireball that rolls up
+		const FVector Middle = Hurt.Middle + FVector(0.0, 0.0, 600.0);
+		AddGlow(Middle, 30.0, 60.0, 0.4f, FLinearColor(1.f, 0.7f, 0.35f), 2.f);
+		AddLight(Middle + FVector(0.0, 0.0, 1500.0), 34000.f, 26000.f, 2.2f);
+		for (int32 Ball = 0; Ball < 34; ++Ball)
+		{
+			const FVector Way = EffectsLocal::UpperHalf();
+			AddFire(Middle + Way * FVector(900.0, 900.0, 700.0), Way * FVector(1500.0, 1500.0, 1400.0) + FVector(0.0, 0.0, EffectsLocal::Range(900.f, 3600.f)), EffectsLocal::Range(5.f, 10.f), EffectsLocal::Range(1.2f, 2.8f), EffectsLocal::Range(0.85f, 1.f), EffectsLocal::Range(0.f, 0.35f));
+		}
+		for (int32 Puff = 0; Puff < 14; ++Puff)
+		{
+			AddSmoke(Middle + EffectsLocal::UpperHalf() * 900.0, EffectsLocal::UpperHalf() * 300.0 + FVector(0.0, 0.0, EffectsLocal::Range(900.f, 2000.f)) + EffectsLocal::Wind, 7.0, EffectsLocal::Range(15.f, 22.f), EffectsLocal::Range(9.f, 14.f), 0.8f, 0.02f, 0.3f, EffectsLocal::Range(0.5f, 1.4f));
+		}
+		for (int32 Puff = 0; Puff < 10; ++Puff)
+		{
+			AddPlume(Middle + EffectsLocal::UpperHalf() * 1000.0, EffectsLocal::Range(6.f, 9.f), EffectsLocal::Range(900.f, 2200.f));
+		}
+	}
+}
+
+void AEffects::RunTank(FTankSite& Site, UStaticMeshComponent* Skin, float DeltaSeconds)
+{
+	const FTankHurt& Hurt = Site.Hurt;
+	Site.Age += DeltaSeconds;
+
+	// The metal follows the fire slowly, up and down
+	const float FireTime = Hurt.Stage == 1 ? 45.f : Hurt.Stage == 2 ? 1.0e6f : 40.f;
+	const bool bAlight = Site.Age < FireTime;
+	const float Wanted = !bAlight ? 0.f : Hurt.Stage == 1 ? 0.42f : 0.88f;
+	if (Hurt.Stage == 3 && Site.Age < 0.2f)
+	{
+		Site.Heat = 0.95f;
+	}
+	Site.Heat = Wanted > Site.Heat ? FMath::Min(Site.Heat + DeltaSeconds * 0.13f, Wanted) : FMath::Max(Site.Heat - DeltaSeconds * 0.012f, Wanted);
+	if (FMath::Abs(Site.Heat - Site.ShownHeat) > 0.012f)
+	{
+		Site.ShownHeat = Site.Heat;
+		::Heat::Set(Skin, Site.Heat);
+	}
+	if (!bAlight)
+	{
+		return;
+	}
+
+	Site.NextFire -= DeltaSeconds;
+	Site.NextJet -= DeltaSeconds;
+	Site.NextSmoke -= DeltaSeconds;
+	Site.NextPlume -= DeltaSeconds;
+	Site.NextLight -= DeltaSeconds;
+	const FVector Up(0.0, 0.0, 1.0);
+
+	// Out of the holes
+	if (Hurt.Stage < 3 && Site.NextJet <= 0.f)
+	{
+		Site.NextJet = Hurt.Stage == 1 ? 0.13f : 0.09f;
+		const float Strong = Hurt.Stage == 1 ? 1.f : 1.9f;
+		const int32 Hole = FMath::RandHelper(Site.Leaks.Num());
+		AddFire(Site.Leaks[Hole] + Site.Ways[Hole] * 60.0, Site.Ways[Hole] * EffectsLocal::Range(700.f, 1300.f) * Strong + Up * 260.0, EffectsLocal::Range(0.8f, 1.4f) * Strong, EffectsLocal::Range(0.45f, 0.85f), 0.95f);
+	}
+	if (Hurt.Stage == 1)
+	{
+		const int32 Hole = FMath::RandHelper(Site.Leaks.Num());
+		if (Site.NextSmoke <= 0.f)
+		{
+			Site.NextSmoke = 0.3f;
+			AddSmoke(Site.Leaks[Hole] + Site.Ways[Hole] * 200.0, Up * EffectsLocal::Range(420.f, 620.f) + EffectsLocal::Wind, 1.4, EffectsLocal::Range(5.f, 7.f), EffectsLocal::Range(5.f, 8.f), 0.68f, 0.03f, 0.1f);
+		}
+		if (Site.NextPlume <= 0.f)
+		{
+			Site.NextPlume = 0.35f;
+			AddPlume(Site.Leaks[Hole] + Site.Ways[Hole] * 200.0 + Up * 150.0, 1.5, 480.f);
+		}
+		return;
+	}
+
+	// The whole roof, or the pool of fuel on the ground that burns down
+	const float Strong = Hurt.Stage == 2 ? FMath::Min(0.5f + Site.Age * 0.12f, 1.f) : FMath::Clamp((FireTime - Site.Age) / 18.f, 0.25f, 1.f);
+	const FVector Bed = Hurt.Middle + Up * (Hurt.Stage == 2 ? Hurt.Height + 60.f : 90.f);
+	const double Angle = EffectsLocal::Range(0.f, UE_TWO_PI), Away = Hurt.Radius * 0.85 * FMath::Sqrt(FMath::FRand());
+	const FVector Spot = Bed + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Away;
+	if (Site.NextFire <= 0.f)
+	{
+		Site.NextFire = 0.055f;
+		AddFire(Spot, Up * EffectsLocal::Range(700.f, 1300.f) + EffectsLocal::Wind, EffectsLocal::Range(2.6f, 4.8f) * Strong, EffectsLocal::Range(0.7f, 1.2f), EffectsLocal::Range(0.85f, 1.f));
+	}
+	if (Site.NextSmoke <= 0.f)
+	{
+		Site.NextSmoke = 0.28f;
+		AddSmoke(Bed + (Spot - Bed) * 0.4 + Up * 500.0, Up * EffectsLocal::Range(800.f, 1100.f) + EffectsLocal::Wind * 1.4, 4.5 * Strong, EffectsLocal::Range(12.f, 17.f) * Strong, EffectsLocal::Range(8.f, 11.f), 0.78f, 0.02f, 0.12f);
+	}
+	if (Site.NextPlume <= 0.f)
+	{
+		Site.NextPlume = 0.22f;
+		AddPlume(Bed + (Spot - Bed) * 0.5 + Up * 550.0, 4.2 * Strong, 950.f);
+	}
+	if (Site.NextLight <= 0.f)
+	{
+		Site.NextLight = 0.45f;
+		AddLight(Bed + Up * 1200.0, 9000.f * Strong, 12000.f, 0.9f);
 	}
 }
 

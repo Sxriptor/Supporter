@@ -65,6 +65,9 @@ private:
 		/** The same with hard edges */
 		Tracer,
 		Ring,
+		/** Hot gas: only thermal sees it. One pool has one heat, so there are two */
+		PlumeHot,
+		PlumeWarm,
 		PoolCount
 	};
 
@@ -83,6 +86,18 @@ private:
 		float NextFire = 0.f;
 		float NextSmoke = 0.f;
 		float Size = 1.f;
+	};
+
+	/** A fuel tank that leaks, burns or did blow up. */
+	struct FTankSite
+	{
+		FTankHurt Hurt;
+		float Age = 0.f;
+		float Heat = 0.f;
+		float ShownHeat = -1.f;
+		/** The newest holes. */
+		TArray<FVector, TInlineAllocator<4>> Leaks, Ways;
+		float NextFire = 0.f, NextJet = 0.f, NextSmoke = 0.f, NextPlume = 0.f, NextLight = 0.f;
 	};
 
 	struct FCrater
@@ -106,6 +121,10 @@ private:
 	void OnUnitKilled(AUnitBase* Unit, const FBlast& Cause);
 	void OnGroundShot(const FVector& From, const FVector& To, ETeam Team);
 	void OnMissile(const FVector& Where);
+	void OnTank(const FTankHurt& Hurt);
+	void RunTank(FTankSite& Site, UStaticMeshComponent* Skin, float DeltaSeconds);
+	/** Hot gas from a fire of this size in metres. */
+	void AddPlume(const FVector& Place, double Size, float Rise);
 
 	FEffectBit& Add(EPool Kind, const FVector& Place, const FVector& Velocity, double From, double To, float Life);
 	void AddFire(const FVector& Place, const FVector& Velocity, double Size, float Life, float Temperature = 1.f, float Delay = 0.f);
@@ -125,6 +144,8 @@ private:
 
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Meshes;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CraterMeshes;
+	/** What thermal sees of a tank that gets hot: never in the normal picture. */
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> TankSkins;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lights;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SmokePaint;
 
@@ -134,6 +155,8 @@ private:
 	TArray<FFlash> Flashes;
 	int32 NextFlash = 0;
 	TArray<FBurning> Fires;
+	/** In the order of TankSkins. */
+	TArray<FTankSite> Tanks;
 	/** -1 before the first look at the hub. */
 	int32 ShownNight = -1;
 	float CraterClock = 0.f;

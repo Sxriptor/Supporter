@@ -85,6 +85,23 @@ struct FBlast
 	}
 };
 
+/** A fuel tank was hit, or its fire got worse. */
+struct FTankHurt
+{
+	/** The same number each time for the same tank. */
+	int32 Id = 0;
+	/** 1 leaks and smokes, 2 burns, 3 blew up. */
+	int32 Stage = 1;
+	/** On the ground. */
+	FVector Middle = FVector::ZeroVector;
+	/** cm */
+	float Radius = 1500.f;
+	float Height = 1000.f;
+	/** Where the shell went in, and away from the tank there. */
+	FVector Leak = FVector::ZeroVector;
+	FVector Out = FVector::UpVector;
+};
+
 /** For the HUD. */
 struct FSensorView
 {

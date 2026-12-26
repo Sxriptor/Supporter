@@ -13,6 +13,7 @@ DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnGroundShot, const FVector& /*From*/, c
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnVision, EVision);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlace, const FVector&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnWhat, FName);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnTank, const FTankHurt&);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnCaption, const FText& /*Speaker*/, const FText& /*Words*/, float /*Seconds*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPhase, EMissionPhase);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPickup, bool /*bLeft: false when it landed, true when it flew off with the squad*/);
@@ -59,6 +60,8 @@ public:
 	FOnVision OnVision;
 	/** A house came down. */
 	FOnPlace OnCollapse;
+	/** Fuel tanks: leaking, burning, blowing up. */
+	FOnTank OnTank;
 	/** Launched at the plane from here. */
 	FOnPlace OnMissile;
 	FOnHubEvent OnFlares;

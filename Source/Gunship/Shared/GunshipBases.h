@@ -27,6 +27,8 @@ public:
 	virtual bool IsOpen(const FVector& Where) const { return true; }
 	/** Open ground between these distances from Near, reachable from the middle of the town. */
 	virtual bool FindOpenPoint(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutPoint) const { return false; }
+	/** The nearest fuel tank that still stands: its middle, on the ground. */
+	virtual bool FindFuelTank(const FVector& Near, FVector& OutPoint) const { return false; }
 	/** The same on a road. */
 	virtual bool FindRoadPoint(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutPoint) const { return false; }
 };

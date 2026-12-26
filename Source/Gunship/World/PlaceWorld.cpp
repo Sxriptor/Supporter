@@ -17,6 +17,12 @@
 
 namespace PlaceWorldLocal
 {
+	/** The thin ones are silos and chimneys. */
+	static bool IsFuelTank(const FPlaceHouse& House)
+	{
+		return House.Kind == EPlaceHouse::Tank && House.Reach > 900.0;
+	}
+
 	/** Road models along one side. */
 	static constexpr int32 RoadParts = 3;
 	static constexpr int32 MostCraters = 48;
@@ -233,6 +239,7 @@ void APlaceWorld::Clear()
 	Built.Reset();
 	Making = TFuture<FBuiltPointer>();
 	ChunksToRebuild.Reset();
+	TankFires.Reset();
 	Rebuilds.Reset();
 	Craters.Reset();
 	bCratersChanged = false;
@@ -409,6 +416,7 @@ void APlaceWorld::Tick(float DeltaSeconds)
 		break;
 	}
 	case EStep::Ready:
+		BurnTanks(DeltaSeconds);
 		RebuildSome();
 		break;
 	default:
@@ -435,7 +443,7 @@ void APlaceWorld::HurtHouses(const FBlast& Blast)
 	// Small rounds mostly leave holes
 	const float Strength = Blast.Weapon == EGunWeapon::Gun25 ? 0.25f : 1.f;
 	const FVector2D Where(Blast.Location);
-	TArray<int32> Fallen;
+	TArray<int32> Fallen, Tanks;
 	TArray<FPlaceHouse>& Houses = Built->Data.Houses;
 	for (int32 Index = 0; Index < Houses.Num(); ++Index)
 	{
@@ -464,6 +472,14 @@ void APlaceWorld::HurtHouses(const FBlast& Blast)
 				Fallen.Add(Index);
 			}
 		}
+		if (PlaceWorldLocal::IsFuelTank(House))
+		{
+			Tanks.Add(Index);
+		}
+	}
+	for (const int32 Index : Tanks)
+	{
+		HurtTank(Index, Blast);
 	}
 	for (const int32 Index : Fallen)
 	{
@@ -477,6 +493,123 @@ void APlaceWorld::HurtHouses(const FBlast& Blast)
 			Hub->OnCollapse.Broadcast(FVector(House.Middle, House.Ground));
 		}
 	}
+}
+
+void APlaceWorld::HurtTank(int32 Index, const FBlast& Blast)
+{
+	const FPlaceHouse& House = Built->Data.Houses[Index];
+	FTankFire& Fire = TankFires.FindOrAdd(Index);
+	const int32 Stage = House.Damage == EPlaceDamage::Rubble ? 3 : House.Damage == EPlaceDamage::Whole ? 1 : 2;
+	Fire.Cause = Blast;
+	// A burst of small rounds makes a few holes, not twenty-five each second
+	if (Stage <= Fire.Stage && (Stage == 3 || Fire.SinceLeak < 0.4f))
+	{
+		return;
+	}
+	Fire.Stage = FMath::Max(Stage, Fire.Stage);
+	Fire.SinceLeak = 0.f;
+	if (Stage == 3)
+	{
+		Fire.Fuse = FMath::FRandRange(0.04f, 0.2f);
+	}
+	FTankHurt Hurt;
+	Hurt.Id = Index;
+	Hurt.Stage = Fire.Stage;
+	Hurt.Middle = FVector(House.Middle, House.Ground);
+	Hurt.Radius = static_cast<float>(House.Reach);
+	Hurt.Height = static_cast<float>(House.Top - House.Ground);
+	FVector2D Way = (FVector2D(Blast.Location) - House.Middle).GetSafeNormal();
+	if (Way.IsNearlyZero())
+	{
+		Way = FVector2D(1.0, 0.0);
+	}
+	// On the roof it comes out at the top, otherwise through the wall
+	const bool bRoof = Blast.Location.Z > House.Top - 60.0;
+	const double Along = bRoof ? FMath::Min(FVector2D::Distance(FVector2D(Blast.Location), House.Middle), House.Reach * 0.85) : House.Reach;
+	Hurt.Leak = FVector(House.Middle + Way * Along, FMath::Clamp(Blast.Location.Z, House.Ground + 150.0, House.Top + 30.0));
+	Hurt.Out = bRoof ? FVector(Way * 0.3, 1.0).GetSafeNormal() : FVector(Way, 0.35).GetSafeNormal();
+	if (UGunshipHub* Hub = UGunshipHub::Get(this))
+	{
+		Hub->OnTank.Broadcast(Hurt);
+	}
+}
+
+void APlaceWorld::BurnTanks(float DeltaSeconds)
+{
+	// Going off hurts other tanks, which adds to the map: so first look, then act
+	TArray<int32, TInlineAllocator<8>> Burnt, Blown;
+	for (TPair<int32, FTankFire>& Pair : TankFires)
+	{
+		FTankFire& Fire = Pair.Value;
+		Fire.SinceLeak += DeltaSeconds;
+		if (Fire.Fuse >= 0.f)
+		{
+			Fire.Fuse -= DeltaSeconds;
+			if (Fire.Fuse < 0.f)
+			{
+				Blown.Add(Pair.Key);
+			}
+		}
+		else if (Fire.Stage == 2)
+		{
+			FPlaceHouse& House = Built->Data.Houses[Pair.Key];
+			House.Health -= House.FullHealth * 0.05f * DeltaSeconds;
+			if (House.Health <= 0.f)
+			{
+				Burnt.Add(Pair.Key);
+			}
+		}
+	}
+	UGunshipHub* Hub = UGunshipHub::Get(this);
+	for (const int32 Index : Burnt)
+	{
+		FPlaceHouse& House = Built->Data.Houses[Index];
+		House.Damage = EPlaceDamage::Rubble;
+		ChunksToRebuild.AddUnique(House.Chunk);
+		Built->Grid.Open(Built->Data, Index);
+		const FBlast Cause = TankFires[Index].Cause;
+		HurtTank(Index, Cause);
+		if (Hub)
+		{
+			Hub->OnCollapse.Broadcast(FVector(House.Middle, House.Ground));
+		}
+	}
+	for (const int32 Index : Blown)
+	{
+		const FPlaceHouse& House = Built->Data.Houses[Index];
+		FBlast Blast = TankFires[Index].Cause;
+		// As loud and bright as the howitzer. Whoever lit it gets the credit, and the blame
+		Blast.Weapon = Blast.Weapon == EGunWeapon::Ground ? EGunWeapon::Ground : EGunWeapon::Gun105;
+		Blast.Location = FVector(House.Middle, House.Ground + 150.0);
+		Blast.Radius = 2600.f;
+		Blast.Damage = 700.f;
+		if (Hub)
+		{
+			Hub->Explode(Blast);
+		}
+		// The burning fuel reaches farther than the bang, but only cooks other buildings
+		Blast.Radius = 5200.f;
+		Blast.Damage = 2300.f;
+		HurtHouses(Blast);
+	}
+}
+
+bool APlaceWorld::FindFuelTank(const FVector& Near, FVector& OutPoint) const
+{
+	double Best = UE_DOUBLE_BIG_NUMBER;
+	if (Step == EStep::Ready)
+	{
+		for (const FPlaceHouse& House : Built->Data.Houses)
+		{
+			const double Away = FVector2D::DistSquared(House.Middle, FVector2D(Near));
+			if (Away < Best && House.Damage != EPlaceDamage::Rubble && PlaceWorldLocal::IsFuelTank(House))
+			{
+				Best = Away;
+				OutPoint = FVector(House.Middle, House.Ground);
+			}
+		}
+	}
+	return Best < UE_DOUBLE_BIG_NUMBER;
 }
 
 void APlaceWorld::HurtTreesAndCars(const FBlast& Blast)

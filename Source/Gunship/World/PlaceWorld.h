@@ -77,6 +77,16 @@ private:
 		int32 Seed = 0;
 	};
 
+	struct FTankFire
+	{
+		int32 Stage = 0;
+		/** Seconds until it goes off, below 0 if it is not about to. */
+		float Fuse = -1.f;
+		float SinceLeak = 10.f;
+		/** Whose shell started it. */
+		FBlast Cause;
+	};
+
 	static FBuiltPointer Make(const FString& File, bool bNight);
 	void Clear();
 	/** True when everything is there. */
@@ -85,8 +95,13 @@ private:
 	UPlaceMeshComponent* AddPiece(bool bSolid, bool bShadow);
 	UInstancedStaticMeshComponent* AddCopies(UStaticMesh* Mesh, bool bShadow);
 
+	virtual bool FindFuelTank(const FVector& Near, FVector& OutPoint) const override;
 	void HandleBlast(const FBlast& Blast);
 	void HurtHouses(const FBlast& Blast);
+	/** Tells the others what a fuel tank does now, and lets it blow up a moment later. */
+	void HurtTank(int32 Index, const FBlast& Blast);
+	/** Burning tanks get weaker by themselves, then go off and heat their neighbours. */
+	void BurnTanks(float DeltaSeconds);
 	void HurtTreesAndCars(const FBlast& Blast);
 	void AddCrater(const FBlast& Blast);
 	void RebuildSome();
@@ -108,6 +123,8 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Wrecks;
 	UPROPERTY() TObjectPtr<UPlaceMeshComponent> CraterPiece;
 
+	/** By house. */
+	TMap<int32, FTankFire> TankFires;
 	TArray<int32> ChunksToRebuild;
 	TArray<FRebuild> Rebuilds;
 	TArray<FCrater> Craters;

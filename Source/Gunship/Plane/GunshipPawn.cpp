@@ -863,6 +863,23 @@ void AGunshipPawn::AutoAim(float DeltaSeconds)
 		}
 	}
 
+	static const bool bTankTest = FParse::Param(FCommandLine::Get(), TEXT("TankTest"));
+	const UGunshipHub* Hub = UGunshipHub::Get(this);
+	if (bTankTest && Hub && Hub->Place)
+	{
+		// Two shells at the nearest fuel tank, then only watch
+		FVector Tank;
+		if (AutoLast.IsZero() && Hub->Place->FindFuelTank(OrbitCenter, Tank))
+		{
+			AutoLast = Tank + FVector(0.0, 0.0, 900.0);
+			ChooseGun(1);
+		}
+		AutoTime += DeltaSeconds;
+		Track = AutoLast;
+		bAutoShoot = AutoTime > 3.f && Guns[1].Rounds > 2 && Guns[1].Reload <= 0.f && AutoTime < 4.f;
+		return;
+	}
+
 	AutoTime += DeltaSeconds;
 	AUnitBase* Target = AutoTarget.Get();
 	if ((!Target && AutoTime > 0.3f) || (Target && (!Target->IsAlive() || AutoTime > 5.f)))
