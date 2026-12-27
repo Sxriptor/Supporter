@@ -17,6 +17,7 @@
 #include "Mission/GunshipPlayerController.h"
 #include "Air/AirFlight.h"
 #include "Drive/DriveVan.h"
+#include "Drive/VanPassenger.h"
 #include "Plane/GunshipPawn.h"
 #include "Shared/GunshipSettings.h"
 #include "Shared/GunshipHub.h"
@@ -209,7 +210,7 @@ void UGroundGame::SeatGuests()
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		const AGunshipPlayerController* Player = Cast<AGunshipPlayerController>(It->Get());
-		if (Player && !Player->IsLocalController() && Player->GetAirWish() == 3 && Cast<AGunshipPawn>(Player->GetPawn()))
+		if (Player && !Player->IsLocalController() && Player->GetAirWish() == 3 && (Cast<AGunshipPawn>(Player->GetPawn()) || AVanPassenger::IsWaiting(Player->GetPawn())))
 		{
 			Asking.Add(It->Get());
 		}
@@ -222,6 +223,10 @@ void UGroundGame::SeatGuests()
 
 bool UGroundGame::SeatGuest(APlayerController& Guest)
 {
+	if (AVanPassenger::SeatIn(Guest))
+	{
+		return true;
+	}
 	AUnitBase* Body = FindBody();
 	if (!Body)
 	{

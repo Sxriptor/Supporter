@@ -101,7 +101,7 @@ To try it on one PC: `Tools\net.ps1 -HostArgs '-Place=outpost -Day -AutoFire' -G
 - MISSION in the menu: ESCORT (hold each checkpoint), EYES AHEAD (scout the marked places first), DEAD AIR (guard the radio team while it
   sends), AIR OPS (a task of its own for gunship, helicopter and jet). For pilots: ONE SEAT LEFT (helicopter: seven people to rescue, four seats,
   you choose who goes first) and LAST LIGHT (jet: photograph two of three strips before the sun is down).
-  With the role SQUAD the same choice is WRONG TURN: drive a radio van out of town, on foot if you lose it. Alone only for now.
+  With the role SQUAD the same choice is WRONG TURN: drive a radio van out of town, on foot if you lose it. Online up to three friends with the role SQUAD ride along: window, back doors, roof hatch.
 - ENEMIES: MILITARY or ZOMBIES, always at night. Towns with water have patrol boats.
 - `[` and `]` open the helmet camera of a squad man on the left or right. The same key closes it.
 

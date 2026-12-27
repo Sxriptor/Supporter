@@ -1,10 +1,38 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/NetSerialization.h"
 #include "Units/GroundUnit.h"
 #include "VanUnit.generated.h"
 
+class FVanNavigator;
 class USpotLightComponent;
+
+/** Where the van was, and when by the host's clock. Whoever sits in it feels every jerk, so this is finer than what other units send. */
+USTRUCT()
+struct FVanPlace
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FVector_NetQuantize10 At = FVector::ZeroVector;
+	UPROPERTY() uint16 Pitch = 0;
+	UPROPERTY() uint16 Yaw = 0;
+	UPROPERTY() uint16 Roll = 0;
+	UPROPERTY() float Time = -1.f;
+};
+
+/** The numbers of a round, from the host. Everybody makes the same street net from the same town. */
+USTRUCT()
+struct FVanPlan
+{
+	GENERATED_BODY()
+
+	UPROPERTY() int32 Start = INDEX_NONE;
+	UPROPERTY() int32 ExitA = INDEX_NONE;
+	UPROPERTY() int32 ExitB = INDEX_NONE;
+	UPROPERTY() int32 Closed = INDEX_NONE;
+	UPROPERTY() bool bKnown = false;
+};
 
 /** What the driver's hands and feet do. */
 struct FVanInput
@@ -28,6 +56,13 @@ public:
 	virtual float GetGirth() const override { return 130.f; }
 	virtual void NearMiss() override { ++ShotsPast; }
 	int32 ShotsPast = 0;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+	/** Host: from now on guests know the way too. */
+	void SetNavigator(TSharedPtr<FVanNavigator> InNavigator);
+	const FVanNavigator* GetNavigator() const { return Navigator.Get(); }
+	/** The burning bus and the two cars. Every PC makes its own. */
+	static void PlaceProps(UWorld& World, const FVanNavigator& Way);
 
 	/** Before it drives off. */
 	void Face(float NewYaw);
@@ -56,6 +91,9 @@ protected:
 	virtual void Live(float Dt) override;
 	virtual void Dead(float Dt) override;
 	virtual void Die(const FBlast& Cause) override;
+	virtual void Pack(FUnitState& Out) const override;
+	virtual void Unpack(const FUnitState& In) override;
+	virtual void Mime(float Dt) override;
 
 private:
 	FVector2D Forward() const { return FVector2D(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))); }
@@ -64,6 +102,26 @@ private:
 	void HitPeople();
 	void Settle(FVector At, float Dt);
 	void Bang(float Into, const TCHAR* What);
+	void Roll1(float Dt);
+	void FollowPlan(float Dt);
+
+	UPROPERTY(Replicated) FVanPlan Plan;
+	UPROPERTY(Replicated) uint8 SentFuel = 255;
+	TSharedPtr<FVanNavigator> Navigator;
+	UFUNCTION() void OnRep_Place();
+	UPROPERTY(ReplicatedUsing = OnRep_Place) FVanPlace SentPlace;
+	//~ A guest's copy: the last places, played back evenly and a little late
+	struct FTold
+	{
+		FVector At;
+		FQuat Turn;
+		double Time;
+	};
+	TArray<FTold> Told;
+	/** Our clock less the host's, with the quickest way over. */
+	double ClockGap = 0.0;
+	float PlanIn = 0.f;
+	bool bLamps = false;
 
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BodyPart;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> EnginePart;
@@ -73,7 +131,6 @@ private:
 	FQuat Tilt = FQuat::Identity;
 	float Wheel = 0.f;
 	float WheelTurn = 0.f;
-	float Left = 0.f;
 	float PuffIn = 0.f;
 	double BangAt = -10.0;
 	bool bOffRoad = false;

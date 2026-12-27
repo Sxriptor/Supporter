@@ -353,7 +353,7 @@ void AMissionDirector::StartMission()
 	{
 		FieldOp = Flown == 2 ? EFieldOp::Photo : EFieldOp::Rescue;
 	}
-	else if (Mode == 4 && Flown == 0 && UGroundGame::IsWanted() && GetNetMode() == NM_Standalone)
+	else if (Mode == 4 && Flown == 0 && UGroundGame::IsWanted())
 	{
 		FieldOp = EFieldOp::Van;
 	}

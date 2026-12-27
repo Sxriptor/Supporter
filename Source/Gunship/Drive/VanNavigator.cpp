@@ -76,6 +76,38 @@ bool FVanNavigator::Plan(const FPlaceData& Data, const APlaceBase& InPlace, FRan
 	return false;
 }
 
+bool FVanNavigator::Adopt(const FPlaceData& Data, const APlaceBase& InPlace, int32 Start, int32 ExitA, int32 ExitB, int32 InClosed)
+{
+	Place = &InPlace;
+	Roads.Build(Data);
+	if (!Roads.Nodes.IsValidIndex(Start) || !Roads.Nodes.IsValidIndex(ExitA) || !Roads.Nodes.IsValidIndex(ExitB) || !Roads.Edges.IsValidIndex(InClosed))
+	{
+		return false;
+	}
+	bAdopted = true;
+	StartNode = Start;
+	Exits[0] = ExitA;
+	Exits[1] = ExitB;
+	Closed = InClosed;
+	Measure();
+	return true;
+}
+
+void FVanNavigator::SetKnown(bool bNow)
+{
+	if (bNow != bKnown)
+	{
+		bKnown = bNow;
+		Measure();
+	}
+}
+
+FVector FVanNavigator::GetClosedPlace() const
+{
+	const FVector2D At = (Roads.Nodes[Roads.Edges[Closed].A] + Roads.Nodes[Roads.Edges[Closed].B]) * .5;
+	return FVector(At, Place->GroundZ(At.X, At.Y));
+}
+
 FVector FVanNavigator::GetExit(int32 Index) const
 {
 	const FVector2D At = Roads.Nodes[Exits[Index]];
@@ -199,7 +231,7 @@ void FVanNavigator::Update(const FVector& Here3, const FVector& Ahead3, float Sp
 	}
 
 	// The radio hears of the closed street only when it is nearly too late
-	if (!bKnown)
+	if (!bKnown && !bAdopted)
 	{
 		double Way = 0.0;
 		for (int32 Index = 0; Index < Edges.Num() && Way < 20000.0; ++Index)

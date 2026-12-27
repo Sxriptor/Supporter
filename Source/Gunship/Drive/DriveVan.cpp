@@ -94,6 +94,8 @@ ADriveVan::ADriveVan()
 	// The gun camera's display and its sensor picture stay away
 	Tags.Add(TEXT("AirPilot"));
 	Tags.Add(TEXT("InVan"));
+	// Only a seat: guests know the van
+	bReplicates = false;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Seat")));
 	Lens = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
 	Cab = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Cab"));
@@ -107,6 +109,11 @@ ADriveVan::ADriveVan()
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetCastShadow(false);
 	}
+}
+
+UStaticMesh* ADriveVan::GetCabMesh()
+{
+	return DriveLocal::CabMesh();
 }
 
 bool ADriveVan::IsDriving(const UObject* Context)

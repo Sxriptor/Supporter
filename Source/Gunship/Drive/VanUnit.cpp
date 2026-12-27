@@ -2,6 +2,13 @@
 
 #include "Audio/GameAudio.h"
 #include "Components/BoxComponent.h"
+#include "Drive/VanNavigator.h"
+#include "Drive/VanProps.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Net/UnrealNetwork.h"
+#include "World/PlaceWorld.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -15,7 +22,7 @@ namespace VanLocal
 {
 	static const FVector Half(255, 95, 115);
 	static constexpr float WheelBase = 310.f;
-	/** The same steps at every frame rate, or the van would drive differently on every PC. */
+	/** The longest step: a slow PC takes several, so that the van drives the same there. */
 	static constexpr float Step = 1.f / 120.f;
 
 	static UStaticMesh* Shell(bool bWreck)
@@ -49,6 +56,9 @@ void AVanUnit::Setup(AUnitForce& InForce, EUnitKind InKind, ETeam InTeam, int32 
 {
 	Super::Setup(InForce, InKind, InTeam, InNumber);
 	Health = MaxHealth = 150.f;
+	SetNetUpdateFrequency(30.f);
+	// Friends sit in it: it goes before everybody else when the line is full
+	NetPriority = 4.f;
 	SetBox(VanLocal::Half);
 	Tilt = FRotator(0.0, Yaw, 0.0).Quaternion();
 	BodyPart = AddPart(Base, VanLocal::Shell(false), FVector::ZeroVector, 0.35f, true);
@@ -92,9 +102,10 @@ void AVanUnit::ShowShell(bool bShow)
 
 void AVanUnit::SetLamps(bool bOn)
 {
+	bLamps = bOn && IsAlive();
 	for (USpotLightComponent* Lamp : Lamps)
 	{
-		Lamp->SetVisibility(bOn && IsAlive());
+		Lamp->SetVisibility(bLamps);
 	}
 }
 
@@ -105,17 +116,23 @@ void AVanUnit::Drive(const FVanInput& Input, float Dt)
 		return;
 	}
 	Knock = FMath::Max(0.f, Knock - Dt * 2.5f);
-	Left = FMath::Min(Left + Dt, 0.25f);
-	while (Left >= VanLocal::Step && IsAlive())
+	// They fill the picture exactly. With a rest left over the van would stand still in one picture and jump in the next
+	const float Whole = FMath::Min(Dt, .25f);
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt32(Whole / VanLocal::Step - .01f));
+	for (int32 Count = 0; Count < Steps && Whole > 0.f && IsAlive(); ++Count)
 	{
-		Left -= VanLocal::Step;
-		Step1(Input, VanLocal::Step);
+		Step1(Input, Whole / Steps);
 	}
 	HitPeople();
 	if (!IsAlive())
 	{
 		return;
 	}
+	Roll1(Dt);
+}
+
+void AVanUnit::Roll1(float Dt)
+{
 	const FVector2D F = Forward();
 	const float Rolling = GetSpeed(), Sliding = FMath::Abs(GetSlip());
 	Speed = FMath::Abs(Rolling);
@@ -333,6 +350,182 @@ void AVanUnit::Settle(FVector Here, float Dt)
 
 void AVanUnit::Live(float Dt)
 {
+	SentFuel = static_cast<uint8>(FMath::CeilToInt32(FMath::Clamp(Fuel, 0.f, 1.f) * 255.f));
+	const FRotator Turn = GetActorRotation();
+	SentPlace.At = GetActorLocation();
+	SentPlace.Pitch = FRotator::CompressAxisToShort(Turn.Pitch);
+	SentPlace.Yaw = FRotator::CompressAxisToShort(Turn.Yaw);
+	SentPlace.Roll = FRotator::CompressAxisToShort(Turn.Roll);
+	SentPlace.Time = static_cast<float>(GetWorld()->GetTimeSeconds());
+	if (Navigator)
+	{
+		Plan.bKnown = Navigator->bKnown;
+	}
+}
+
+// ---- Online
+
+void AVanUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AVanUnit, Plan);
+	DOREPLIFETIME(AVanUnit, SentFuel);
+	DOREPLIFETIME(AVanUnit, SentPlace);
+}
+
+void AVanUnit::SetNavigator(TSharedPtr<FVanNavigator> InNavigator)
+{
+	Navigator = InNavigator;
+	if (Navigator)
+	{
+		Plan = {Navigator->StartNode, Navigator->Exits[0], Navigator->Exits[1], Navigator->Closed, Navigator->bKnown};
+	}
+}
+
+void AVanUnit::PlaceProps(UWorld& World, const FVanNavigator& Way)
+{
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FRoadGraph::FEdge& Edge = Way.Roads.Edges[Way.Closed];
+	const FVector2D A = Way.Roads.Nodes[Edge.A], B = Way.Roads.Nodes[Edge.B];
+	if (AVanProp* Block = World.SpawnActor<AVanProp>(AVanProp::StaticClass(), Way.GetClosedPlace(), FVector(B - A, 0).Rotation(), Params))
+	{
+		Block->MakeBlock(Edge.Width);
+	}
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		// The same way round on every PC
+		if (AVanProp* Car = World.SpawnActor<AVanProp>(AVanProp::StaticClass(), Way.GetExit(Index), FRotator(0, (Way.Exits[Index] * 47) % 360, 0), Params))
+		{
+			Car->MakeCar();
+		}
+	}
+}
+
+void AVanUnit::Pack(FUnitState& Out) const
+{
+	Out.Turret = FRotator::CompressAxisToShort(Wheel);
+	Out.Flags = (bLamps ? 1 : 0) | (GetSpeed() < 0.f ? 2 : 0) | (bOffRoad ? 4 : 0);
+}
+
+void AVanUnit::Unpack(const FUnitState& In)
+{
+	Wheel = FRotator::NormalizeAxis(FRotator::DecompressAxisFromShort(In.Turret));
+	bOffRoad = (In.Flags & 4) != 0;
+	if (((In.Flags & 1) != 0) != bLamps)
+	{
+		SetLamps((In.Flags & 1) != 0);
+	}
+}
+
+void AVanUnit::OnRep_Place()
+{
+	const double Gap = GetWorld()->GetTimeSeconds() - SentPlace.Time;
+	static const bool bProbe = FParse::Param(FCommandLine::Get(), TEXT("VanSmooth"));
+	if (bProbe && !Told.IsEmpty() && SentPlace.Time - Told.Last().Time > .15)
+	{
+		UE_LOG(LogGunship, Log, TEXT("Van gap: %.0f ms by the host's clock, message %.0f ms later than usual, this picture %.0f ms"), (SentPlace.Time - Told.Last().Time) * 1000.0, (Gap - ClockGap) * 1000.0, FApp::GetDeltaTime() * 1000.0);
+	}
+	if (Told.IsEmpty() || FMath::Abs(Gap - ClockGap) > .25)
+	{
+		Told.Reset();
+		ClockGap = Gap;
+	}
+	else if (SentPlace.Time <= Told.Last().Time)
+	{
+		return;
+	}
+	// The quickest messages tell the clocks apart best, the others were only held up
+	ClockGap += (Gap - ClockGap) * (Gap < ClockGap ? .1 : .004);
+	Told.Add({FVector(SentPlace.At), FRotator(FRotator::DecompressAxisFromShort(SentPlace.Pitch), FRotator::DecompressAxisFromShort(SentPlace.Yaw), FRotator::DecompressAxisFromShort(SentPlace.Roll)).Quaternion(), SentPlace.Time});
+	if (Told.Num() > 30)
+	{
+		Told.RemoveAt(0);
+	}
+}
+
+void AVanUnit::Mime(float Dt)
+{
+	if (!Told.IsEmpty())
+	{
+		const double When = GetWorld()->GetTimeSeconds() - ClockGap - .1;
+		while (Told.Num() > 2 && Told[1].Time <= When)
+		{
+			Told.RemoveAt(0);
+		}
+		FVector GlideAt = Told[0].At;
+		FQuat GlideTurn = Told[0].Turn;
+		if (Told.Num() > 1)
+		{
+			const double Between = FMath::Max(Told[1].Time - Told[0].Time, .001);
+			// Past the last word it goes straight on for a moment
+			const double Part = FMath::Clamp((When - Told[0].Time) / Between, 0.0, 1.0 + .25 / Between);
+			GlideAt = Told[0].At + (Told[1].At - Told[0].At) * Part;
+			GlideTurn = FQuat::Slerp(Told[0].Turn, Told[1].Turn, static_cast<float>(FMath::Min(Part, 1.0))).GetNormalized();
+			Motion = FVector2D(Told[1].At - Told[0].At) / Between;
+		}
+		Tilt = GlideTurn;
+		Yaw = static_cast<float>(GlideTurn.Rotator().Yaw);
+		static const bool bProbe = FParse::Param(FCommandLine::Get(), TEXT("VanSmooth"));
+		if (bProbe && Dt > 0.f)
+		{
+			// How evenly it moves on a guest's screen: the biggest change of speed from one picture to the next
+			static FVector LastStep = FVector::ZeroVector;
+			static double Worst = 0.0, Lag = 0.0, Next = 0.0;
+			// The unit code has just put it elsewhere, which nobody gets to see
+			static FVector Seen = GlideAt;
+			const FVector Step = (GlideAt - Seen) / Dt;
+			Seen = GlideAt;
+			Worst = FMath::Max(Worst, (Step - LastStep).Size());
+			Lag = FMath::Max(Lag, When - Told.Last().Time);
+			LastStep = Step;
+			if (GetWorld()->GetTimeSeconds() > Next)
+			{
+				Next = GetWorld()->GetTimeSeconds() + 5.0;
+				UE_LOG(LogGunship, Log, TEXT("Van smooth: %.0f km/h, worst step %.0f cm/s, ahead of the last word %.0f ms"), Step.Size() * .036, Worst, Lag * 1000.0);
+				Worst = 0.0;
+				Lag = -1.0;
+			}
+		}
+		SetActorLocationAndRotation(GlideAt, GlideTurn);
+	}
+	Fuel = SentFuel / 255.f;
+	Knock = FMath::Max(0.f, Knock - Dt * 2.5f);
+	Roll1(Dt);
+	FollowPlan(Dt);
+}
+
+void AVanUnit::FollowPlan(float Dt)
+{
+	PlanIn -= Dt;
+	if (PlanIn > 0.f || Plan.Closed == INDEX_NONE)
+	{
+		return;
+	}
+	PlanIn = .3f;
+	const APlaceWorld* Town = Cast<APlaceWorld>(GetForce().FindPlace());
+	if (!Navigator && Town && Town->IsReady() && Town->GetData())
+	{
+		TSharedPtr<FVanNavigator> New = MakeShared<FVanNavigator>();
+		if (New->Adopt(*Town->GetData(), *Town, Plan.Start, Plan.ExitA, Plan.ExitB, Plan.Closed))
+		{
+			Navigator = New;
+			PlaceProps(*GetWorld(), *Navigator);
+			UE_LOG(LogGunship, Display, TEXT("Van: the host's round is here"));
+		}
+		else
+		{
+			// Another version of the town: no map, but the ride goes on
+			UE_LOG(LogGunship, Warning, TEXT("Van: the host's round does not fit this town"));
+			Plan.Closed = INDEX_NONE;
+		}
+	}
+	if (Navigator)
+	{
+		Navigator->SetKnown(Plan.bKnown);
+		TArray<FString> Nothing;
+		Navigator->Update(GetActorLocation(), GetActorForwardVector(), GetSpeed(), GetWorld()->GetTimeSeconds(), Nothing);
+	}
 }
 
 void AVanUnit::Die(const FBlast& Cause)

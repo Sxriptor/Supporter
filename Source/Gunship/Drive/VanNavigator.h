@@ -12,11 +12,15 @@ class FVanNavigator
 public:
 	/** False if this town has no good round for it. */
 	bool Plan(const FPlaceData& Data, const APlaceBase& InPlace, FRandomStream& Random);
+	/** A guest: the round that the host has planned. False if it does not fit. */
+	bool Adopt(const FPlaceData& Data, const APlaceBase& InPlace, int32 Start, int32 ExitA, int32 ExitB, int32 InClosed);
+	void SetKnown(bool bNow);
 	/** A few times a second. Adds what there is to say. */
 	void Update(const FVector& Here, const FVector& Ahead, float Speed, double Now, TArray<FString>& Say);
 	/** Metres left by road, as far as the navigator knows. */
 	double GetLeft() const { return Left; }
 	FVector GetExit(int32 Index) const;
+	FVector GetClosedPlace() const;
 	/** The exit that is nearest now. */
 	int32 GetBest() const { return Best; }
 
@@ -42,6 +46,8 @@ private:
 	FString StreetAfter(int32 LineIndex) const;
 
 	const APlaceBase* Place = nullptr;
+	/** Somebody else finds out about the closed street. */
+	bool bAdopted = false;
 	TArray<double> Far[2];
 	double Left = 0.0;
 	double Least = 1e12;

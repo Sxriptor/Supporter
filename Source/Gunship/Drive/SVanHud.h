@@ -5,6 +5,10 @@
 
 class ADriveVan;
 class FSensorPaint;
+class FVanNavigator;
+
+/** The paper map around this place, north up, with a van that looks along Ahead. */
+void DrawVanMap(FSensorPaint& Pen, const FVector2f& Middle, float Side, double Reach, const FVanNavigator& Way, const FVector& Place, const FVector& Ahead);
 
 /** What the driver has: speed, fuel, compass, the friend's words, and the paper map while the van stands. */
 class SVanHud : public SLeafWidget

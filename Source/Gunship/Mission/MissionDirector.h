@@ -126,7 +126,8 @@ private:
 	UPROPERTY() TObjectPtr<AVanUnit> Van;
 	UPROPERTY() TObjectPtr<ADriveVan> Driver;
 	UPROPERTY() TObjectPtr<APlaneBase> OldPlane;
-	TWeakObjectPtr<AUnitBase> Walker;
+	/** On foot after the van. */
+	TArray<TWeakObjectPtr<AUnitBase>> Walkers;
 	float VanTick = 0.f, NextPatrol = 0.f;
 
 	/** Words on the screen, for what has no recording. */

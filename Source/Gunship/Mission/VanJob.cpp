@@ -4,7 +4,8 @@
 
 #include "Drive/DriveVan.h"
 #include "Drive/VanNavigator.h"
-#include "Drive/VanProps.h"
+#include "Drive/VanPassenger.h"
+#include "EngineUtils.h"
 #include "Drive/VanUnit.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -55,24 +56,13 @@ bool AMissionDirector::StartVan()
 	// Enough for the way round and one mistake
 	Van->Range = Navigator->Around * (Difficulty == 0 ? 2.2 : Difficulty == 2 ? 1.35 : 1.7);
 
-	const FRoadGraph::FEdge& Edge = Navigator->Roads.Edges[Navigator->Closed];
-	const FVector2D A = Navigator->Roads.Nodes[Edge.A], B = Navigator->Roads.Nodes[Edge.B];
-	if (AVanProp* Block = GetWorld()->SpawnActor<AVanProp>(AVanProp::StaticClass(), OnGround(FVector((A + B) * .5, 0)), FVector(B - A, 0).Rotation(), Params))
-	{
-		Block->MakeBlock(Edge.Width);
-	}
-	for (int32 Index = 0; Index < 2; ++Index)
-	{
-		if (AVanProp* Car = GetWorld()->SpawnActor<AVanProp>(AVanProp::StaticClass(), Navigator->GetExit(Index), FRotator(0, Random.FRandRange(0.f, 360.f), 0), Params))
-		{
-			Car->MakeCar();
-		}
-	}
+	Van->SetNavigator(Navigator);
+	AVanUnit::PlaceProps(*GetWorld(), *Navigator);
 	OldPlane = Hub->Plane;
 	Hub->Plane = Driver;
 	Player->Possess(Driver);
 	Driver->Begin(*Van, Navigator);
-	Walker = nullptr;
+	Walkers.Reset();
 	VanTick = 0.f;
 	NextPatrol = 12.f;
 	Hub->SquadAlive = Hub->SquadTotal = 1;
@@ -103,11 +93,26 @@ void AMissionDirector::LeaveVan(const FString& Why)
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const FVector Here = Van ? Van->GetActorLocation() : Middle;
 	const FVector Side = Van ? Van->GetActorRightVector() : FVector::RightVector;
-	for (int32 Try = 0; Try < 8 && !Walker.IsValid(); ++Try)
+	// The driver and everybody who rides along
+	int32 People = 1;
+	for (TActorIterator<AVanPassenger> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsOut())
+		{
+			++People;
+			// Ground/ makes a soldier of the player, like of somebody who has just come in
+			It->GetOut();
+		}
+	}
+	for (int32 Try = 0; Try < 24 && Walkers.Num() < People; ++Try)
 	{
 		// Out on the left; if there is a wall, somewhere round it. Clear of the fire
-		Walker = Hub->Force->SpawnUnit(EUnitKind::Rifleman, ETeam::Friendly, OnGround(Here - Side.RotateAngleAxis(Try * 45.0, FVector::UpVector) * 620.0));
+		if (AUnitBase* Man = Hub->Force->SpawnUnit(EUnitKind::Rifleman, ETeam::Friendly, OnGround(Here - Side.RotateAngleAxis(Try * 45.0, FVector::UpVector) * (620.0 + Try * 12.0))))
+		{
+			Walkers.Add(Man);
+		}
 	}
+	Hub->SquadAlive = Hub->SquadTotal = Walkers.Num();
 	if (Van)
 	{
 		Van->ShowShell(true);
@@ -123,12 +128,12 @@ void AMissionDirector::LeaveVan(const FString& Why)
 		Driver->Destroy();
 		Driver = nullptr;
 	}
-	if (!Walker.IsValid())
+	if (Walkers.IsEmpty())
 	{
 		EndJob(false, TEXT("Nobody got out of the van"));
 		return;
 	}
-	// From here on Ground/ has the player: it takes over the only soldier there is
+	// From here on Ground/ has the player: it takes over the soldiers
 	Tell(VanJobLocal::Friend, Why);
 	UE_LOG(LogGunship, Display, TEXT("Van: on foot after %.0f s, %.0f m left"), Hub->MissionTime, Navigator->GetLeft() * .01);
 }
@@ -137,12 +142,36 @@ void AMissionDirector::TickVan(float Step)
 {
 	UGunshipHub* Hub = GetHub();
 	const bool bRides = Driver != nullptr;
-	const AUnitBase* Man = Walker.Get();
-	if (!bRides && (!Man || !Man->IsAlive()))
+	const AUnitBase* Man = nullptr;
+	if (!bRides)
 	{
-		Hub->SquadAlive = 0;
-		EndJob(false, TEXT("The recording is lost"));
-		return;
+		Walkers.RemoveAll([](const TWeakObjectPtr<AUnitBase>& One) { return !One.IsValid() || !One->IsAlive(); });
+		Hub->SquadAlive = Walkers.Num();
+		// Whoever is nearest to a car has the tape: nobody has to go back for it
+		double Least = 1e12;
+		for (const TWeakObjectPtr<AUnitBase>& One : Walkers)
+		{
+			const double Gap = FMath::Min(FVector::Dist2D(One->GetActorLocation(), Navigator->GetExit(0)), FVector::Dist2D(One->GetActorLocation(), Navigator->GetExit(1)));
+			if (Gap < Least)
+			{
+				Least = Gap;
+				Man = One.Get();
+			}
+		}
+		if (!Man)
+		{
+			EndJob(false, TEXT("The recording is lost"));
+			return;
+		}
+	}
+	else
+	{
+		int32 People = 1;
+		for (TActorIterator<AVanPassenger> It(GetWorld()); It; ++It)
+		{
+			People += It->IsOut() ? 0 : 1;
+		}
+		Hub->SquadAlive = Hub->SquadTotal = People;
 	}
 	if (FMath::FloorToInt32(LegTime / 10.f) != FMath::FloorToInt32((LegTime - Step) / 10.f) && bRides)
 	{

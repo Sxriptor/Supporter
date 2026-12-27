@@ -138,10 +138,15 @@ void SVanHud::DrawBoard(FSensorPaint& Pen) const
 
 void SVanHud::DrawMap(FSensorPaint& Pen) const
 {
+	const float Side = FMath::Min(Pen.Size.Y - 260.f, 800.f);
+	// 1.1 km across
+	DrawVanMap(Pen, FVector2f(Pen.Size.X * .5f, 130.f + Side * .5f), Side, 55000.0, *Driver->GetNavigator(), Driver->GetActorLocation(), Driver->GetActorForwardVector());
+}
+
+void DrawVanMap(FSensorPaint& Pen, const FVector2f& Middle, float Side, double Reach, const FVanNavigator& Way, const FVector& Place, const FVector& Ahead)
+{
 	using namespace VanHudLocal;
-	const FVanNavigator& Way = *Driver->GetNavigator();
-	const float Side = FMath::Min(Pen.Size.Y - 260.f, 800.f), Half = Side * .5f;
-	const FVector2f Middle(Pen.Size.X * .5f, 130.f + Half);
+	const float Half = Side * .5f;
 	const FLinearColor Paper(.60f, .51f, .35f, .97f), Ink(.015f, .012f, .01f), Street(.13f, .10f, .07f), Grease(.62f, .01f, .006f);
 	Pen.bShadow = false;
 	Pen.Box(Middle.X - Half - 14.f, Middle.Y - Half - 14.f, Side + 28.f, Side + 28.f, Paper);
@@ -152,9 +157,14 @@ void SVanHud::DrawMap(FSensorPaint& Pen) const
 		Pen.Line({Middle.X + Side * Fold, Middle.Y - Half - 14.f}, {Middle.X + Side * Fold, Middle.Y + Half + 14.f}, 1.f, FLinearColor(.42f, .35f, .23f));
 		Pen.Line({Middle.X - Half - 14.f, Middle.Y + Side * Fold}, {Middle.X + Half + 14.f, Middle.Y + Side * Fold}, 1.f, FLinearColor(.42f, .35f, .23f));
 	}
-	// 1.1 km across, north up
-	const FVector2D Here(Driver->GetActorLocation());
-	const double Reach = 55000.0, Scale = Half / Reach;
+	// Names stay on the paper: right of the middle they end where they would begin, and low down they stand above
+	const auto Name = [&](const FVector2f& P, float Off, const FString& Words)
+	{
+		const bool bRight = P.X > Middle.X, bLow = P.Y > Middle.Y + Half - 34.f;
+		Pen.Text(P.X + (bRight ? -Off : Off), P.Y - (bLow ? 22.f : 9.f), Words, FSensorPaint::Bold(Side < 500.f ? 11.f : 13.f), bRight ? 1.f : 0.f, Ink);
+	};
+	const FVector2D Here(Place);
+	const double Scale = Half / Reach;
 	const auto Put = [&](const FVector2D& Local) { return FVector2f(Middle.X + static_cast<float>(Local.Y * Scale), Middle.Y - static_cast<float>(Local.X * Scale)); };
 	const auto Stroke = [&](const FVector2D& From, const FVector2D& To, float Thick, const FLinearColor& Color)
 	{
@@ -183,7 +193,7 @@ void SVanHud::DrawMap(FSensorPaint& Pen) const
 			const FVector2f P = Put(At);
 			Pen.Line(P + FVector2f(-11, -11), P + FVector2f(11, 11), 5.f, Ink);
 			Pen.Line(P + FVector2f(-11, 11), P + FVector2f(11, -11), 5.f, Ink);
-			Pen.Text(P.X + 18.f, P.Y - 10.f, TEXT("BURNING BUS"), FSensorPaint::Bold(13.f), 0.f, Ink);
+			Name(P, 18.f, TEXT("BURNING BUS"));
 		}
 	}
 	for (int32 Index = 0; Index < 2; ++Index)
@@ -193,9 +203,9 @@ void SVanHud::DrawMap(FSensorPaint& Pen) const
 		const FVector2D Shown = At * FMath::Min(1.0, Reach * .96 / FMath::Max(At.GetAbsMax(), 1.0));
 		const FVector2f P = Put(Shown);
 		Pen.Diamond(P, 11.f, 4.f, Ink);
-		Pen.Text(P.X, P.Y + 14.f, FString::Printf(TEXT("CAR %d  %.0f M"), Index + 1, At.Size() * .01), FSensorPaint::Bold(13.f), .5f, Ink);
+		Name(P, 17.f, FString::Printf(TEXT("CAR %d  %.0f M"), Index + 1, At.Size() * .01));
 	}
-	const FVector2D Nose = FVector2D(Driver->GetActorForwardVector()).GetSafeNormal();
+	const FVector2D Nose = FVector2D(Ahead).GetSafeNormal();
 	const FVector2f F(static_cast<float>(Nose.Y), -static_cast<float>(Nose.X)), R(-F.Y, F.X);
 	Pen.Path({Middle + F * 17.f, Middle - F * 11.f + R * 10.f, Middle - F * 5.f, Middle - F * 11.f - R * 10.f, Middle + F * 17.f}, 4.f, FLinearColor(.02f, .12f, .45f));
 	Pen.Text(Middle.X - Half, Middle.Y - Half - 6.f, TEXT("N ^"), FSensorPaint::Bold(15.f), 0.f, Ink);

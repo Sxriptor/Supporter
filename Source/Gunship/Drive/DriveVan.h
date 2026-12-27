@@ -22,6 +22,8 @@ public:
 	ADriveVan();
 	/** The player at this screen sits in a van. */
 	static bool IsDriving(const UObject* Context);
+	/** The inside of the van, for whoever sits in front. */
+	static UStaticMesh* GetCabMesh();
 
 	void Begin(AVanUnit& InVan, TSharedPtr<FVanNavigator> InNavigator);
 	AVanUnit* GetVan() const { return Van; }
