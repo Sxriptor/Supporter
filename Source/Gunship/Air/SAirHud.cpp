@@ -1,4 +1,5 @@
 #include "Air/SAirHud.h"
+#include "Shared/PadInput.h"
 
 #include "Air/AirFlight.h"
 #include "Camera/CameraComponent.h"
@@ -435,7 +436,7 @@ void SAirHud::DrawMarks(FSensorPaint& Pen, const FEye& Eye, const UGunshipHub& H
 		{
 			const bool bReady = Me.SeekTime <= 0.f;
 			Pen.Diamond(At, 30.f, 2.4f, bReady ? Green : Amber);
-			Pen.Text(At.X, At.Y - 52.f, bReady ? TEXT("LOCK  [MIDDLE BUTTON]") : TEXT("LOADING"), Small, .5f, bReady ? Green : Amber);
+			Pen.Text(At.X, At.Y - 52.f, bReady ? PadInput::Say(TEXT("LOCK  [MIDDLE BUTTON]"), TEXT("LOCK  [A]")) : TEXT("LOADING"), Small, .5f, bReady ? Green : Amber);
 		}
 	}
 	TArray<AUnitBase*> Units;
@@ -676,7 +677,7 @@ void SAirHud::DrawWarnings(FSensorPaint& Pen) const
 	}
 	else if (Me.Warn > 0.f)
 	{
-		Say(Me.Display.Flares ? TEXT("MISSILE   F: FLARES") : TEXT("MISSILE"), Red);
+		Say(Me.Display.Flares ? PadInput::Say(TEXT("MISSILE   F: FLARES"), TEXT("MISSILE   B: FLARES")) : TEXT("MISSILE"), Red);
 	}
 	if (Me.bPullUp)
 	{
@@ -684,7 +685,7 @@ void SAirHud::DrawWarnings(FSensorPaint& Pen) const
 	}
 	if (Me.bJet && Me.bStalled)
 	{
-		Say(TEXT("STALL   SHIFT: BURNER"), Amber);
+		Say(PadInput::Say(TEXT("STALL   SHIFT: BURNER"), TEXT("STALL   RB: BURNER")), Amber);
 	}
 	if (Me.bReturning)
 	{
@@ -709,8 +710,13 @@ void SAirHud::DrawKeys(FSensorPaint& Pen, const UGunshipHub& Hub) const
 		{TEXT("A D"), TEXT("PEDALS")}, {TEXT("X"), TEXT("HOVER HOLD")}, {TEXT("LEFT / RIGHT"), TEXT("GUN / ROCKETS")}, {TEXT("F"), TEXT("FLARES")},
 		{TEXT("C / V"), TEXT("LOOK ROUND / OUTSIDE")}, {TEXT("N T B"), TEXT("NIGHT, THERMAL, NORMAL")}, {TEXT("- ="), TEXT("MOUSE SPEED")}, {TEXT("I"), TEXT("TURN MOUSE UP-DOWN")},
 		{TEXT("H"), TEXT("KEYS")}};
-	const TCHAR* const (*Rows)[2] = Me.bJet ? Jet : Helicopter;
-	const int32 Count = Me.bJet ? UE_ARRAY_COUNT(Jet) : UE_ARRAY_COUNT(Helicopter);
+	static const TCHAR* const PadJet[][2] = {{TEXT("LEFT STICK"), TEXT("ROLL, PULL")}, {TEXT("RIGHT STICK"), TEXT("THROTTLE, RUDDER")}, {TEXT("RB"), TEXT("AFTERBURNER")}, {TEXT("RT / LT"), TEXT("GUN / ROCKETS")},
+		{TEXT("A"), TEXT("MISSILE")}, {TEXT("B"), TEXT("FLARES")}, {TEXT("LB + R STICK"), TEXT("LOOK ROUND")}, {TEXT("Y"), TEXT("OUTSIDE")}, {TEXT("X"), TEXT("NIGHT, THERMAL, NORMAL")}, {TEXT("VIEW"), TEXT("KEYS")}};
+	static const TCHAR* const PadHelicopter[][2] = {{TEXT("LEFT STICK"), TEXT("TILT")}, {TEXT("RIGHT STICK"), TEXT("UP / DOWN, PEDALS")}, {TEXT("A"), TEXT("HOVER HOLD")}, {TEXT("RT / LT"), TEXT("GUN / ROCKETS")},
+		{TEXT("B"), TEXT("FLARES")}, {TEXT("LB + R STICK"), TEXT("LOOK ROUND")}, {TEXT("Y"), TEXT("OUTSIDE")}, {TEXT("X"), TEXT("NIGHT, THERMAL, NORMAL")}, {TEXT("VIEW"), TEXT("KEYS")}};
+	const bool bPad = PadInput::bInUse;
+	const TCHAR* const (*Rows)[2] = bPad ? (Me.bJet ? PadJet : PadHelicopter) : Me.bJet ? Jet : Helicopter;
+	const int32 Count = bPad ? (Me.bJet ? UE_ARRAY_COUNT(PadJet) : UE_ARRAY_COUNT(PadHelicopter)) : Me.bJet ? UE_ARRAY_COUNT(Jet) : UE_ARRAY_COUNT(Helicopter);
 	const float X = 28.f, Top = 120.f;
 	Pen.Box(X - 10.f, Top - 10.f, 392.f, Count * 21.f + 44.f, Pilot->Display.Vision == EVision::BlackHot ? FLinearColor(1.f, 1.f, 1.f, .6f) : FLinearColor(0.f, 0.f, 0.f, .5f));
 	for (int32 I = 0; I < Count; ++I)
@@ -718,5 +724,5 @@ void SAirHud::DrawKeys(FSensorPaint& Pen, const UGunshipHub& Hub) const
 		Pen.Text(X, Top + I * 21.f, Rows[I][0], Font, 0.f, Green);
 		Pen.Text(X + 152.f, Top + I * 21.f, Rows[I][1], Font, 0.f, White);
 	}
-	Pen.Text(X, Top + Count * 21.f + 6.f, FString::Printf(TEXT("MOUSE %.0f%%  UP IS %s"), AAirFlight::GetFeel() * 100.f, AAirFlight::IsInverted() ? TEXT("DOWN") : TEXT("UP")), Font, 0.f, Dim(Green, .7f));
+	if (!bPad) Pen.Text(X, Top + Count * 21.f + 6.f, FString::Printf(TEXT("MOUSE %.0f%%  UP IS %s"), AAirFlight::GetFeel() * 100.f, AAirFlight::IsInverted() ? TEXT("DOWN") : TEXT("UP")), Font, 0.f, Dim(Green, .7f));
 }

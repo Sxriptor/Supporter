@@ -1,4 +1,5 @@
 #include "Drive/SVanHud.h"
+#include "Shared/PadInput.h"
 
 #include "Drive/DriveVan.h"
 #include "Drive/VanNavigator.h"
@@ -131,7 +132,7 @@ void SVanHud::DrawBoard(FSensorPaint& Pen) const
 	Gauge(X + 170.f, TEXT("VAN"), Van.GetHealth());
 	if (Van.Fuel <= 0.f)
 	{
-		Pen.Text(X, Low - 236.f, TEXT("OUT OF FUEL   HOLD E TO TAKE THE TAPE AND WALK"), FSensorPaint::Bold(18.f), .5f, Red);
+		Pen.Text(X, Low - 236.f, PadInput::Say(TEXT("OUT OF FUEL   HOLD E TO TAKE THE TAPE AND WALK"), TEXT("OUT OF FUEL   HOLD B TO TAKE THE TAPE AND WALK")), FSensorPaint::Bold(18.f), .5f, Red);
 	}
 }
 
@@ -211,12 +212,17 @@ void SVanHud::DrawKeys(FSensorPaint& Pen) const
 	static const TCHAR* const Rows[][2] = {{TEXT("W S"), TEXT("GAS / BRAKE, REVERSE")}, {TEXT("A D"), TEXT("STEER")}, {TEXT("SPACE"), TEXT("HANDBRAKE")}, {TEXT("MOUSE"), TEXT("LOOK ROUND")},
 		{TEXT("C"), TEXT("LOOK BACK")}, {TEXT("V"), TEXT("INSIDE / OUTSIDE")}, {TEXT("TAB"), TEXT("MAP, ONLY WHEN STOPPED")}, {TEXT("L"), TEXT("HEADLIGHTS")}, {TEXT("N"), TEXT("NIGHT VISION")},
 		{TEXT("HOLD E"), TEXT("LEAVE THE VAN FOR GOOD")}, {TEXT("H"), TEXT("KEYS")}};
+	static const TCHAR* const PadRows[][2] = {{TEXT("RT / LT"), TEXT("GAS / BRAKE, REVERSE")}, {TEXT("L STICK"), TEXT("STEER")}, {TEXT("A"), TEXT("HANDBRAKE")}, {TEXT("R STICK"), TEXT("LOOK ROUND")},
+		{TEXT("R3"), TEXT("LOOK BACK")}, {TEXT("RB"), TEXT("INSIDE / OUTSIDE")}, {TEXT("Y"), TEXT("MAP, ONLY WHEN STOPPED")}, {TEXT("X"), TEXT("HEADLIGHTS")}, {TEXT("PAD UP"), TEXT("NIGHT VISION")},
+		{TEXT("HOLD B"), TEXT("LEAVE THE VAN FOR GOOD")}, {TEXT("VIEW"), TEXT("KEYS")}};
+	static_assert(UE_ARRAY_COUNT(PadRows) == UE_ARRAY_COUNT(Rows));
+	const auto& Shown = PadInput::bInUse ? PadRows : Rows;
 	const FSlateFontInfo Font = FSensorPaint::Mono(12.f);
 	const float X = 28.f, Top = 150.f;
 	Pen.Box(X - 10.f, Top - 10.f, 350.f, UE_ARRAY_COUNT(Rows) * 21.f + 18.f, FLinearColor(0.f, 0.f, 0.f, .5f));
 	for (int32 Row = 0; Row < UE_ARRAY_COUNT(Rows); ++Row)
 	{
-		Pen.Text(X, Top + Row * 21.f, Rows[Row][0], Font, 0.f, Amber);
-		Pen.Text(X + 92.f, Top + Row * 21.f, Rows[Row][1], Font, 0.f, White);
+		Pen.Text(X, Top + Row * 21.f, Shown[Row][0], Font, 0.f, Amber);
+		Pen.Text(X + 92.f, Top + Row * 21.f, Shown[Row][1], Font, 0.f, White);
 	}
 }

@@ -28,6 +28,8 @@ public:
 	/** What the player typed to make a town of. Only as long as the game runs, never saved. */
 	FString HomeAddress;
 	float MouseSpeed = 1.f;
+	/** Of the controller, for looking and aiming. */
+	float StickSpeed = 1.f;
 	float Volume = 1.f;
 	/** Set by the menu just before the level is opened again. */
 	bool bStartMission = false;

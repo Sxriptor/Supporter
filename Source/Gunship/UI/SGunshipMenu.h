@@ -38,7 +38,7 @@ enum class EMenuChoice : uint8
 
 DECLARE_DELEGATE_OneParam(FOnMenuChoice, EMenuChoice);
 
-/** Main menu, pause menu and end screen. Drawn by hand in the style of the gun camera; mouse and keyboard. */
+/** Main menu, pause menu and end screen. Drawn by hand in the style of the gun camera; mouse, keyboard and controller. */
 class SGunshipMenu : public SLeafWidget
 {
 public:
@@ -54,6 +54,7 @@ public:
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(1920.0, 1080.0); }
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FReply OnAnalogValueChanged(const FGeometry& MyGeometry, const FAnalogInputEvent& InAnalogInputEvent) override;
 	virtual FReply OnKeyChar(const FGeometry& MyGeometry, const FCharacterEvent& InCharacterEvent) override;
 	virtual FReply OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;

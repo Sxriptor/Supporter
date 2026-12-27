@@ -89,7 +89,7 @@ private:
 	};
 
 	//~ Every frame
-	void ReadKeys();
+	void ReadKeys(float Dt);
 	void Walk(float Dt);
 	void Shoot(float Dt);
 	void MoveView(float Dt);
@@ -129,6 +129,7 @@ private:
 	void OnFire();
 	void OnReload();
 	void OnCrouch();
+	void OnPadRun();
 	void OnNightVision();
 	void OnStrike1();
 	void OnStrike2();
@@ -137,6 +138,8 @@ private:
 	void OnLastStrike();
 	void OnCallStrike();
 	void Turn(float Yaw, float Pitch);
+	/** Turn by hand: the rifle lags behind. Degrees, right and up. */
+	void Look(const FVector2D& Way);
 
 	//~ What others do
 	void HandleGroundShot(const FVector& From, const FVector& To, ETeam Team);
@@ -203,6 +206,7 @@ private:
 	float Sprint = 0.f;
 	FVector2D Sway = FVector2D::ZeroVector;
 	bool bCrouchKey = false;
+	bool bPadRun = false;
 	bool bDown = false;
 	bool bAboard = false;
 	float DownFor = 0.f;

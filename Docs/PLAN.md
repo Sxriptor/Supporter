@@ -45,3 +45,4 @@ Mouse aims, left button fires, 1 2 3 or wheel choose the gun, right button toggl
 ## Command line, for tests
 `-Place=<id>`, `-Day`, `-Night`, `-AutoStart` (skip the menu), `-Vision=0..3`, `-AutoFire` (the plane shoots at living hostiles by itself),
 `-Tour=<name>` (Mission: during the mission take a screenshot every 10 s to Saved/Tour/<name>_NN.png, quit after 12).
+`-PadScript="5:RX=0.5,6:RX=0,7:A=1,7.1:A=0,8:SHOT=1,9:QUIT=1"` plays an Xbox controller by itself, `-PadName=<name>` names its pictures. See Mission/PadScript.inl.

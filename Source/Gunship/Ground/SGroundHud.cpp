@@ -1,4 +1,5 @@
 #include "Ground/SGroundHud.h"
+#include "Shared/PadInput.h"
 
 #include "Brushes/SlateColorBrush.h"
 #include "Engine/World.h"
@@ -216,7 +217,7 @@ void SGroundHud::DrawRifle(FPen& Pen, const FGroundView& View) const
 	using namespace GroundHudLocal;
 	const float Right = Pen.Size.X - Edge, Bottom = Pen.Size.Y - Edge;
 	const bool bLow = View.Rounds <= View.RoundsFull / 4;
-	Pen.Text(Right, Bottom - 108.f, View.RoundsFull == 15 ? TEXT("PISTOL   [Q] RIFLE") : TEXT("RIFLE   [Q] PISTOL"), Font(TEXT("Bold"), 12.f), 1.f, Dim);
+	Pen.Text(Right, Bottom - 108.f, View.RoundsFull == 15 ? PadInput::Say(TEXT("PISTOL   [Q] RIFLE"), TEXT("PISTOL   [Y] RIFLE")) : PadInput::Say(TEXT("RIFLE   [Q] PISTOL"), TEXT("RIFLE   [Y] PISTOL")), Font(TEXT("Bold"), 12.f), 1.f, Dim);
 	if (View.Reload >= 0.f)
 	{
 		Pen.Text(Right, Bottom - 48.f, TEXT("RELOADING"), Font(TEXT("Bold"), 18.f, 60), 1.f, Ink);
@@ -229,7 +230,7 @@ void SGroundHud::DrawRifle(FPen& Pen, const FGroundView& View) const
 		Pen.Text(Right - Width - 10.f, Bottom - 58.f, FString::FromInt(View.Rounds), Font(TEXT("Bold"), 36.f), 1.f, bLow ? Warn : Ink);
 		if (bLow)
 		{
-			Pen.Text(Right, Bottom - 86.f, TEXT("R  RELOAD"), Font(TEXT("Bold"), 12.f, 60), 1.f, Warn);
+			Pen.Text(Right, Bottom - 86.f, PadInput::Say(TEXT("R  RELOAD"), TEXT("X  RELOAD")), Font(TEXT("Bold"), 12.f, 60), 1.f, Warn);
 		}
 	}
 	// Health, bottom left
@@ -352,7 +353,7 @@ void SGroundHud::DrawStrikes(FPen& Pen, const FGroundView& View) const
 	const float Width = 118.f, Gap = 10.f;
 	const float Y = Pen.Size.Y - Edge - 34.f;
 	float X = Pen.Size.X * 0.5f - (Width * 3.f + Gap * 2.f) * 0.5f;
-	Pen.Text(Pen.Size.X * 0.5f, Y - 26.f, TEXT("RADIO AN AIRSTRIKE   F  MARK TARGET"), Font(TEXT("Bold"), 10.f, 100), 0.5f, Faded(Dim));
+	Pen.Text(Pen.Size.X * 0.5f, Y - 26.f, PadInput::Say(TEXT("RADIO AN AIRSTRIKE   F  MARK TARGET"), TEXT("RADIO AN AIRSTRIKE   LB  GUN   RB  MARK TARGET")), Font(TEXT("Bold"), 10.f, 100), 0.5f, Faded(Dim));
 	for (int32 Gun = 0; Gun < 3; ++Gun, X += Width + Gap)
 	{
 		const float Ready = Plane->GetReady(Gun);

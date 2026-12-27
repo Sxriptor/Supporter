@@ -2,6 +2,7 @@
 #include "Gunship.h"
 #include "EngineUtils.h"
 #include "Shared/LowPoly.h"
+#include "Shared/PadInput.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -388,7 +389,12 @@ FAirCommand AAirFlight::Controls(APlayerController& P,float Dt)
 		AirLocal::bInverted = !AirLocal::bInverted;
 		AirLocal::SaveFeel();
 	}
-	if (P.WasInputKeyJustPressed(EKeys::H)) { bKeysAsked = !(bKeysAsked || Flown<26.f); Flown = 100; }
+	if (P.WasInputKeyJustPressed(EKeys::H) || P.WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)) { bKeysAsked = !(bKeysAsked || Flown<26.f); Flown = 100; }
+
+	// Controller: the left stick tilts, back is nose up as in an aircraft. The right one is power and tail, or the head while LB is held
+	const FVector2D Tilt = PadInput::Stick(P,false);
+	FVector2D Power = PadInput::Stick(P,true), Glance = FVector2D::ZeroVector;
+	if (P.IsInputKeyDown(EKeys::Gamepad_LeftShoulder)) Swap(Power,Glance);
 
 	// Looking round: with the arrow keys, or with the mouse while C is held. Let go and the head comes back
 	const bool bLooks = P.IsInputKeyDown(EKeys::C);
@@ -399,7 +405,7 @@ FAirCommand AAirFlight::Controls(APlayerController& P,float Dt)
 		HeadTurn.Pitch = FMath::Clamp(HeadTurn.Pitch+Y*1.1f,-70.,80.);
 		X = Y = 0;
 	}
-	else HeadTurn = FMath::RInterpTo(HeadTurn,FRotator(Arrows.Y*42.,Arrows.X*88.,0),Dt,9.f);
+	else HeadTurn = FMath::RInterpTo(HeadTurn,FRotator(Arrows.Y*42.+Glance.Y*60.,Arrows.X*88.+Glance.X*150.,0),Dt,9.f);
 	if (IsInverted()) Y = -Y;
 
 	FAirCommand I;
@@ -411,24 +417,24 @@ FAirCommand AAirFlight::Controls(APlayerController& P,float Dt)
 		MouseStick.X = FMath::Clamp((MouseStick.X+X*.05*Feel)*FMath::Exp(-3.*Dt),-1.,1.);
 		MouseStick.Y = FMath::Clamp((MouseStick.Y+Y*.06*Feel)*FMath::Exp(-1.4*Dt),-1.,1.);
 		KeyStick = FMath::Vector2DInterpTo(KeyStick,FVector2D(Held(EKeys::D)-Held(EKeys::A),Held(EKeys::SpaceBar)-Held(EKeys::LeftControl)),Dt,8.f);
-		Stick.X = FMath::Clamp(MouseStick.X+KeyStick.X,-1.,1.);
-		Stick.Y = FMath::Clamp(MouseStick.Y+KeyStick.Y,-1.,1.);
+		Stick.X = FMath::Clamp(MouseStick.X+KeyStick.X+Tilt.X,-1.,1.);
+		Stick.Y = FMath::Clamp(MouseStick.Y+KeyStick.Y-Tilt.Y,-1.,1.);
 		// Fine around the middle
 		const auto Soft = [](double V) { return float(V*(.45+.55*FMath::Abs(V))); };
 		I.Bank = Soft(Stick.X);
 		I.Pitch = Soft(Stick.Y);
-		I.Turn = Held(EKeys::E)-Held(EKeys::Q);
-		I.Forward = Held(EKeys::W)-Held(EKeys::S);
-		I.bBoost = P.IsInputKeyDown(EKeys::LeftShift);
+		I.Turn = FMath::Clamp(Held(EKeys::E)-Held(EKeys::Q)+float(Power.X),-1.f,1.f);
+		I.Forward = FMath::Clamp(Held(EKeys::W)-Held(EKeys::S)+float(Power.Y),-1.f,1.f);
+		I.bBoost = P.IsInputKeyDown(EKeys::LeftShift) || P.IsInputKeyDown(EKeys::Gamepad_RightShoulder);
 	}
 	else
 	{
 		// Cyclic on the mouse, pedals on A and D, collective on Shift and Space
-		I.Bank = X*.45f*Feel+Dt*105*(Held(EKeys::E)-Held(EKeys::Q));
-		I.Pitch = Y*.45f*Feel+Dt*65*(Held(EKeys::S)-Held(EKeys::W));
-		I.Turn = Dt*75*(Held(EKeys::D)-Held(EKeys::A));
-		I.Lift = Held(EKeys::LeftShift)-Held(EKeys::SpaceBar);
-		if (P.WasInputKeyJustPressed(EKeys::X))
+		I.Bank = X*.45f*Feel+Dt*105*(Held(EKeys::E)-Held(EKeys::Q)+float(Tilt.X));
+		I.Pitch = Y*.45f*Feel+Dt*65*(Held(EKeys::S)-Held(EKeys::W)-float(Tilt.Y));
+		I.Turn = Dt*75*FMath::Clamp(Held(EKeys::D)-Held(EKeys::A)+float(Power.X),-1.f,1.f);
+		I.Lift = FMath::Clamp(Held(EKeys::LeftShift)-Held(EKeys::SpaceBar)+float(Power.Y),-1.f,1.f);
+		if (P.WasInputKeyJustPressed(EKeys::X) || P.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom))
 		{
 			bHover = !bHover;
 			HoverPush = 0;
@@ -436,11 +442,11 @@ FAirCommand AAirFlight::Controls(APlayerController& P,float Dt)
 		HoverPush = HoverPush*FMath::Exp(-5.f*Dt)+FMath::Abs(I.Bank)+FMath::Abs(I.Pitch);
 		if (HoverPush>4) bHover = false;
 	}
-	I.bFire = P.IsInputKeyDown(EKeys::LeftMouseButton);
-	I.bRocket = P.IsInputKeyDown(EKeys::RightMouseButton);
-	I.bSeek = P.WasInputKeyJustPressed(EKeys::MiddleMouseButton);
-	I.bView = P.WasInputKeyJustPressed(EKeys::V);
-	I.bFlare = P.WasInputKeyJustPressed(EKeys::F);
+	I.bFire = P.IsInputKeyDown(EKeys::LeftMouseButton) || P.IsInputKeyDown(EKeys::Gamepad_RightTrigger);
+	I.bRocket = P.IsInputKeyDown(EKeys::RightMouseButton) || P.IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
+	I.bSeek = P.WasInputKeyJustPressed(EKeys::MiddleMouseButton) || (bJet && P.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom));
+	I.bView = P.WasInputKeyJustPressed(EKeys::V) || P.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top);
+	I.bFlare = P.WasInputKeyJustPressed(EKeys::F) || P.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right);
 	return I;
 }
 
@@ -558,6 +564,8 @@ void AAirFlight::Tick(float Seconds)
 			SetVision(Display.Vision == EVision::Night ? EVision::Day : EVision::Night);
 		else if (P->WasInputKeyJustPressed(EKeys::B))
 			SetVision(EVision::Day);
+		else if (P->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left))
+			SetVision(static_cast<EVision>((static_cast<int32>(Display.Vision)+1)%4));
 	}
 	StepRockets(Dt,*H);
 	StepFriendShells(Dt);

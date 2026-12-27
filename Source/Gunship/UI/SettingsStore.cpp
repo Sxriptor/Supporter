@@ -19,10 +19,12 @@ void SettingsStore::Load(UGunshipSettings& Settings)
 	GConfig->GetBool(Section, TEXT("Squad"), Settings.bSquad, GGameUserSettingsIni);
 	GConfig->GetInt(Section, TEXT("Difficulty"), Settings.Difficulty, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("MouseSpeed"), Settings.MouseSpeed, GGameUserSettingsIni);
+	GConfig->GetFloat(Section, TEXT("StickSpeed"), Settings.StickSpeed, GGameUserSettingsIni);
 	GConfig->GetFloat(Section, TEXT("Volume"), Settings.Volume, GGameUserSettingsIni);
 	GConfig->GetString(Section, TEXT("LastAddress"), Settings.LastAddress, GGameUserSettingsIni);
 	Settings.Difficulty = FMath::Clamp(Settings.Difficulty, 0, 2);
 	Settings.MouseSpeed = FMath::Clamp(Settings.MouseSpeed, 0.2f, 3.f);
+	Settings.StickSpeed = FMath::Clamp(Settings.StickSpeed, 0.2f, 3.f);
 	Settings.Volume = FMath::Clamp(Settings.Volume, 0.f, 1.f);
 }
 
@@ -38,6 +40,7 @@ void SettingsStore::Save(const UGunshipSettings& Settings)
 	GConfig->SetBool(Section, TEXT("Squad"), Settings.bSquad, GGameUserSettingsIni);
 	GConfig->SetInt(Section, TEXT("Difficulty"), Settings.Difficulty, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("MouseSpeed"), Settings.MouseSpeed, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("StickSpeed"), Settings.StickSpeed, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Volume"), Settings.Volume, GGameUserSettingsIni);
 	GConfig->SetString(Section, TEXT("LastAddress"), *Settings.LastAddress, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);

@@ -26,6 +26,7 @@
 #include "Misc/Paths.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
+#include "Shared/PadInput.h"
 #include "Shared/LowPoly.h"
 #include "UnrealClient.h"
 #include "Net/UnrealNetwork.h"
@@ -52,6 +53,8 @@ namespace GroundPawnLocal
 	constexpr float TightFov = 52.f;
 	/** Turn for one mouse count, as a part of the view angle. The same as in the plane. */
 	constexpr float MouseStep = 0.0008f;
+	/** Views a second with the stick all the way over. */
+	constexpr float StickStep = 2.4f;
 	/** Until the player goes on as somebody else. */
 	constexpr float DownTime = 3.5f;
 
@@ -476,7 +479,7 @@ void AGroundPawn::Tick(float DeltaSeconds)
 		}
 		else
 		{
-			ReadKeys();
+			ReadKeys(Dt);
 		}
 	}
 	else if (bDown)
@@ -515,7 +518,7 @@ void AGroundPawn::Tick(float DeltaSeconds)
 	}
 }
 
-void AGroundPawn::ReadKeys()
+void AGroundPawn::ReadKeys(float Dt)
 {
 	const APlayerController* Player = Cast<APlayerController>(GetController());
 	if (!Player)
@@ -525,9 +528,15 @@ void AGroundPawn::ReadKeys()
 	const auto Held = [Player](const FKey& Key) { return Player->IsInputKeyDown(Key); };
 	WishMove.X = (Held(EKeys::W) || Held(EKeys::Up) ? 1.0 : 0.0) - (Held(EKeys::S) || Held(EKeys::Down) ? 1.0 : 0.0);
 	WishMove.Y = (Held(EKeys::D) || Held(EKeys::Right) ? 1.0 : 0.0) - (Held(EKeys::A) || Held(EKeys::Left) ? 1.0 : 0.0);
-	bWishFire = (!bPistol && Held(EKeys::LeftMouseButton)) || bPressed;
-	bWishAim = Held(EKeys::RightMouseButton);
-	bWishSprint = Held(EKeys::LeftShift) && WishMove.X > 0.0;
+	const FVector2D Walk = PadInput::Stick(*Player, false, 1.0);
+	WishMove += FVector2D(Walk.Y, Walk.X);
+	bWishFire = (!bPistol && (Held(EKeys::LeftMouseButton) || Held(EKeys::Gamepad_RightTrigger))) || bPressed;
+	bWishAim = Held(EKeys::RightMouseButton) || Held(EKeys::Gamepad_LeftTrigger);
+	// One click on the stick runs until it is let go
+	bPadRun &= Walk.Y > 0.4 && !bWishAim;
+	bWishSprint = (Held(EKeys::LeftShift) || bPadRun) && WishMove.X > 0.0;
+	const UGunshipSettings* Settings = UGunshipSettings::Get(this);
+	Look(PadInput::Stick(*Player, true, 2.0) * FVector2D(1.0, 0.65) * (GroundPawnLocal::StickStep * Camera->FieldOfView * Dt * (Settings ? Settings->StickSpeed : 1.f)));
 	const bool bLow = bCrouchKey || Held(EKeys::LeftControl);
 	if (bWishSprint && bCrouchKey)
 	{
@@ -538,7 +547,7 @@ void AGroundPawn::ReadKeys()
 	{
 		bLow ? Crouch() : UnCrouch();
 	}
-	if (Held(EKeys::SpaceBar))
+	if (Held(EKeys::SpaceBar) || Held(EKeys::Gamepad_FaceButton_Bottom))
 	{
 		if (IsCrouched())
 		{
@@ -590,9 +599,10 @@ void AGroundPawn::Walk(float Dt)
 	if (!WishMove.IsNearlyZero())
 	{
 		const FRotator Heading(0.0, GetControlRotation().Yaw, 0.0);
-		const float Scale = WishMove.X < 0.0 ? .74f : WishMove.X == 0.0 ? .86f : 1.f;
+		const float Scale = WishMove.X < -0.3 ? .74f : WishMove.X < 0.3 ? .86f : 1.f;
 		const FVector HeadingInput = Heading.RotateVector(FVector(WishMove.X, WishMove.Y, 0.0)).GetSafeNormal();
-		AddMovementInput(HeadingInput, Scale);
+		// A stick that is half over walks slowly
+		AddMovementInput(HeadingInput, Scale * FMath::Min(static_cast<float>(WishMove.Size()), 1.f));
 	}
 	const float Speed = static_cast<float>(GetVelocity().Size2D());
 	if (Legs->IsMovingOnGround() && Speed > 60.f)
@@ -1035,6 +1045,14 @@ void AGroundPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AGroundPawn::OnNextStrike);
 	Input->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AGroundPawn::OnLastStrike);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AGroundPawn::OnCallStrike);
+	Input->BindKey(EKeys::Gamepad_RightTrigger, IE_Pressed, this, &AGroundPawn::OnFire);
+	Input->BindKey(EKeys::Gamepad_FaceButton_Top, IE_Pressed, this, &AGroundPawn::SwapWeapon);
+	Input->BindKey(EKeys::Gamepad_FaceButton_Left, IE_Pressed, this, &AGroundPawn::OnReload);
+	Input->BindKey(EKeys::Gamepad_FaceButton_Right, IE_Pressed, this, &AGroundPawn::OnCrouch);
+	Input->BindKey(EKeys::Gamepad_LeftThumbstick, IE_Pressed, this, &AGroundPawn::OnPadRun);
+	Input->BindKey(EKeys::Gamepad_DPad_Up, IE_Pressed, this, &AGroundPawn::OnNightVision);
+	Input->BindKey(EKeys::Gamepad_LeftShoulder, IE_Pressed, this, &AGroundPawn::OnNextStrike);
+	Input->BindKey(EKeys::Gamepad_RightShoulder, IE_Pressed, this, &AGroundPawn::OnCallStrike);
 }
 
 void AGroundPawn::OnMouseX(float Value)
@@ -1044,8 +1062,7 @@ void AGroundPawn::OnMouseX(float Value)
 	{
 		const UGunshipSettings* Settings = UGunshipSettings::Get(this);
 		const float Way = Player->PlayerInput->GetRawKeyValue(EKeys::MouseX) * GroundPawnLocal::MouseStep * Camera->FieldOfView * (Settings ? Settings->MouseSpeed : 1.f);
-		Turn(Way, 0.f);
-		Sway.X = FMath::Clamp(Sway.X + Way * 0.25, -5.0, 5.0);
+		Look(FVector2D(Way, 0.0));
 	}
 }
 
@@ -1056,11 +1073,17 @@ void AGroundPawn::OnMouseY(float Value)
 	{
 		const UGunshipSettings* Settings = UGunshipSettings::Get(this);
 		const float Way = Player->PlayerInput->GetRawKeyValue(EKeys::MouseY) * GroundPawnLocal::MouseStep * Camera->FieldOfView * (Settings ? Settings->MouseSpeed : 1.f);
-		Turn(0.f, Way);
-		Sway.Y = FMath::Clamp(Sway.Y + Way * 0.25, -5.0, 5.0);
-		// Pulling down against the recoil counts
-		Climb = FMath::Max(Climb + FMath::Min(Way, 0.f), 0.f);
+		Look(FVector2D(0.0, Way));
 	}
+}
+
+void AGroundPawn::Look(const FVector2D& Way)
+{
+	Turn(static_cast<float>(Way.X), static_cast<float>(Way.Y));
+	Sway.X = FMath::Clamp(Sway.X + Way.X * 0.25, -5.0, 5.0);
+	Sway.Y = FMath::Clamp(Sway.Y + Way.Y * 0.25, -5.0, 5.0);
+	// Pulling down against the recoil counts
+	Climb = FMath::Max(Climb + FMath::Min(static_cast<float>(Way.Y), 0.f), 0.f);
 }
 
 void AGroundPawn::OnFire()
@@ -1101,6 +1124,12 @@ void AGroundPawn::OnReload()
 void AGroundPawn::OnCrouch()
 {
 	bCrouchKey = !bCrouchKey;
+	bPadRun = false;
+}
+
+void AGroundPawn::OnPadRun()
+{
+	bPadRun = true;
 }
 
 void AGroundPawn::OnNightVision()
@@ -1189,7 +1218,7 @@ void AGroundPawn::ShowAnswer(EStrikeAnswer Answer, int32 Gun)
 		Hub->OnUiSound.Broadcast(TEXT("click"));
 		break;
 	case EStrikeAnswer::DangerClose:
-		Note(TEXT("DANGER CLOSE: PRESS F AGAIN TO CONFIRM"));
+		Note(PadInput::Say(TEXT("DANGER CLOSE: PRESS F AGAIN TO CONFIRM"), TEXT("DANGER CLOSE: PRESS RB AGAIN TO CONFIRM")));
 		Hub->OnUiSound.Broadcast(TEXT("dry"));
 		break;
 	case EStrikeAnswer::Busy:

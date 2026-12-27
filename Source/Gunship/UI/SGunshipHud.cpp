@@ -1,4 +1,5 @@
 #include "UI/SGunshipHud.h"
+#include "Shared/PadInput.h"
 
 #include "Air/AirFlight.h"
 #include "Engine/World.h"
@@ -613,7 +614,7 @@ void SGunshipHud::DrawWarnings(FSensorPaint& Pen, const FSensorView& View) const
 		Pen.bShadow = !bOn;
 		Pen.Text(X, Y + 9.f, TEXT("MISSILE"), FSensorPaint::Bold(26.f, 260), 0.5f, bOn ? Dark : Ink);
 		Pen.bShadow = true;
-		Pen.Text(X, Y + 70.f, View.Flares > 0 ? TEXT("F: FLARES") : TEXT("NO FLARES LEFT"), FSensorPaint::Mono(16.f, 120), 0.5f, Ink);
+		Pen.Text(X, Y + 70.f, View.Flares > 0 ? PadInput::Say(TEXT("F: FLARES"), TEXT("B: FLARES")) : TEXT("NO FLARES LEFT"), FSensorPaint::Mono(16.f, 120), 0.5f, Ink);
 	}
 	else if (View.Hull < 0.4f && Blink(Time, 1.0))
 	{

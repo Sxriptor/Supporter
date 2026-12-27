@@ -10,11 +10,14 @@
 #include "Online/OnlineGame.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
+#include "Shared/PadInput.h"
 #include "TimerManager.h"
 #include "UI/SGunshipHud.h"
 #include "UI/SGunshipMenu.h"
 #include "World/PlaceFinder.h"
+#include "Gunship.h"
 #include "Mission/SquadHelmet.inl"
+#include "Mission/PadScript.inl"
 
 namespace PlaceParts
 {
@@ -31,6 +34,9 @@ void AGunshipPlayerController::BeginPlay()
 	{
 		return;
 	}
+#if !UE_BUILD_SHIPPING
+	PadScript::Begin(*this);
+#endif
 	Hud = SNew(SGunshipHud).Player(TWeakObjectPtr<APlayerController>(this));
 	Viewport->AddViewportWidgetContent(Hud.ToSharedRef(), 10);
 	Hub->OnPhase.AddUObject(this, &AGunshipPlayerController::HandlePhase);
@@ -122,14 +128,24 @@ void AGunshipPlayerController::SetupInputComponent()
 		InputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &AGunshipPlayerController::ToggleHelmet);
 		InputComponent->BindKey(EKeys::RightBracket, IE_Pressed, this, &AGunshipPlayerController::ToggleHelmet);
 		InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AGunshipPlayerController::OnMarksKey);
+		InputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &AGunshipPlayerController::OnPauseKey);
+		InputComponent->BindKey(EKeys::Gamepad_DPad_Left, IE_Pressed, this, &AGunshipPlayerController::ToggleHelmet);
+		InputComponent->BindKey(EKeys::Gamepad_DPad_Right, IE_Pressed, this, &AGunshipPlayerController::ToggleHelmet);
+		InputComponent->BindKey(EKeys::Gamepad_DPad_Down, IE_Pressed, this, &AGunshipPlayerController::OnMarksKey);
 	}
+}
+
+bool AGunshipPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	PadInput::Saw(Params.Key, Params.AmountDepressed);
+	return Super::InputKey(Params);
 }
 
 void AGunshipPlayerController::ToggleHelmet(FKey Key)
 {
 	const UGunshipHub* Hub = UGunshipHub::Get(this);
 	if (!IsLocalController() || Menu || !Hub || Hub->Phase != EMissionPhase::Playing) return;
-	const bool bLeft = Key == EKeys::LeftBracket;
+	const bool bLeft = Key == EKeys::LeftBracket || Key == EKeys::Gamepad_DPad_Left;
 	if (Helmet && Helmet->IsLeft() == bLeft) Helmet.Reset();
 	else if (Helmet) Helmet->Move(bLeft);
 	else if (UGameViewportClient* View = GetWorld()->GetGameViewport())

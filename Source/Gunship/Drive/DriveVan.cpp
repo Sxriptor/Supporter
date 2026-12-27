@@ -1,4 +1,5 @@
 #include "Drive/DriveVan.h"
+#include "Shared/PadInput.h"
 
 #include "Audio/GameAudio.h"
 #include "Camera/CameraComponent.h"
@@ -239,41 +240,45 @@ FVanInput ADriveVan::Controls(APlayerController& Player, float Dt)
 	FVanInput Input;
 	Input.Gas = FMath::Clamp(FMath::Max(Down(EKeys::W), Down(EKeys::Up)) + Player.GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)
 		- FMath::Max(Down(EKeys::S), Down(EKeys::Down)) - Player.GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis), -1.f, 1.f);
-	const float Stick = Player.GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
-	Input.Steer = FMath::Clamp(FMath::Max(Down(EKeys::D), Down(EKeys::Right)) - FMath::Max(Down(EKeys::A), Down(EKeys::Left)) + (FMath::Abs(Stick) > .12f ? Stick : 0.f), -1.f, 1.f);
+	const float Stick = static_cast<float>(PadInput::Stick(Player, false, 1.4).X);
+	Input.Steer = FMath::Clamp(FMath::Max(Down(EKeys::D), Down(EKeys::Right)) - FMath::Max(Down(EKeys::A), Down(EKeys::Left)) + Stick, -1.f, 1.f);
 	Input.bHandbrake = Down(EKeys::SpaceBar) > 0.f || Down(EKeys::Gamepad_FaceButton_Bottom) > 0.f;
 
-	if (Player.WasInputKeyJustPressed(EKeys::V))
+	if (Player.WasInputKeyJustPressed(EKeys::V) || Player.WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
 	{
 		bOutside = !bOutside;
 		Van->ShowShell(bOutside);
 		Chase = GetActorQuat();
 		Head = FRotator::ZeroRotator;
 	}
-	if (Player.WasInputKeyJustPressed(EKeys::L))
+	if (Player.WasInputKeyJustPressed(EKeys::L) || Player.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left))
 	{
 		bLamps = !bLamps;
 		Van->SetLamps(bLamps);
 	}
-	if (Player.WasInputKeyJustPressed(EKeys::N))
+	if (Player.WasInputKeyJustPressed(EKeys::N) || Player.WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up))
 	{
 		SetVision(Shown == EVision::Night ? EVision::Day : EVision::Night);
 	}
-	if (Player.WasInputKeyJustPressed(EKeys::H))
+	if (Player.WasInputKeyJustPressed(EKeys::H) || Player.WasInputKeyJustPressed(EKeys::Gamepad_Special_Left))
 	{
 		bKeys = !AreKeysShown();
 		Driven = 1000.f;
 	}
 	const bool bStands = FMath::Abs(Van->GetSpeed()) < 80.f;
 	bMap = Down(EKeys::Tab) > 0.f || Down(EKeys::Gamepad_FaceButton_Top) > 0.f;
-	OutHeld = bStands && Down(EKeys::E) > 0.f ? OutHeld + Dt : 0.f;
+	OutHeld = bStands && (Down(EKeys::E) > 0.f || Down(EKeys::Gamepad_FaceButton_Right) > 0.f) ? OutHeld + Dt : 0.f;
 
 	float X = 0.f, Y = 0.f;
 	Player.GetInputMouseDelta(X, Y);
+	// 170 degrees a second
+	const FVector2D Look = PadInput::Stick(Player, true) * (170.0 / 2.2 * Dt);
+	X += static_cast<float>(Look.X);
+	Y += static_cast<float>(Look.Y);
 	MouseIdle = FMath::Abs(X) + FMath::Abs(Y) > .01f ? 0.f : MouseIdle + Dt;
 	Head.Yaw = FMath::Clamp(Head.Yaw + X * 2.2, bOutside ? -180.0 : -150.0, bOutside ? 180.0 : 150.0);
 	Head.Pitch = FMath::Clamp(Head.Pitch + Y * 2.2, -45.0, 35.0);
-	if (Down(EKeys::C) > 0.f)
+	if (Down(EKeys::C) > 0.f || Down(EKeys::Gamepad_RightThumbstick) > 0.f)
 	{
 		// Over the shoulder, for reversing
 		Head = FRotator(0, bOutside ? 180 : 150, 0);

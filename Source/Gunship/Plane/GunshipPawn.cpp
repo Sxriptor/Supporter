@@ -18,6 +18,7 @@
 #include "Plane/GunshipShells.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
+#include "Shared/PadInput.h"
 #include "Shared/LowPoly.h"
 
 namespace GunshipPlane
@@ -33,6 +34,8 @@ namespace GunshipPlane
 	constexpr float LowLimit = -82.f;
 	/** Turn for one mouse count, as a part of the view angle. */
 	constexpr float MouseStep = 0.0016f;
+	/** Pictures a second with the stick all the way over. */
+	constexpr float StickStep = 1.1f;
 	constexpr double SightLength = 900000.0;
 	constexpr int32 FullFlares = 6;
 	constexpr float FlareRechargeTime = 30.f;
@@ -190,6 +193,7 @@ void AGunshipPawn::Tick(float DeltaSeconds)
 
 	MovePlane(Step);
 	RunGuns(Step);
+	ReadStick(Step);
 	Aim(Step);
 	PlaceCamera(Step);
 	Shoot(Step);
@@ -428,7 +432,7 @@ void AGunshipPawn::Shoot(float DeltaSeconds)
 {
 	// The release is not heard while the game is paused
 	const APlayerController* Player = Cast<APlayerController>(GetController());
-	if (bTrigger && (!Player || !Player->IsInputKeyDown(EKeys::LeftMouseButton)))
+	if (bTrigger && (!Player || !(Player->IsInputKeyDown(EKeys::LeftMouseButton) || Player->IsInputKeyDown(EKeys::Gamepad_RightTrigger))))
 	{
 		bTrigger = false;
 	}
@@ -869,6 +873,15 @@ void AGunshipPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::N, IE_Pressed, this, &AGunshipPawn::OnNightKey);
 	Input->BindKey(EKeys::T, IE_Pressed, this, &AGunshipPawn::OnThermalKey);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AGunshipPawn::OnFlareKey);
+	Input->BindKey(EKeys::Gamepad_RightTrigger, IE_Pressed, this, &AGunshipPawn::OnFire);
+	Input->BindKey(EKeys::Gamepad_RightTrigger, IE_Released, this, &AGunshipPawn::OnFireEnd);
+	Input->BindKey(EKeys::Gamepad_LeftTrigger, IE_Pressed, this, &AGunshipPawn::OnZoom);
+	Input->BindKey(EKeys::Gamepad_RightShoulder, IE_Pressed, this, &AGunshipPawn::OnNextGun);
+	Input->BindKey(EKeys::Gamepad_LeftShoulder, IE_Pressed, this, &AGunshipPawn::OnLastGun);
+	Input->BindKey(EKeys::Gamepad_FaceButton_Top, IE_Pressed, this, &AGunshipPawn::OnVisionKey);
+	Input->BindKey(EKeys::Gamepad_FaceButton_Bottom, IE_Pressed, this, &AGunshipPawn::OnNightKey);
+	Input->BindKey(EKeys::Gamepad_FaceButton_Left, IE_Pressed, this, &AGunshipPawn::OnThermalKey);
+	Input->BindKey(EKeys::Gamepad_FaceButton_Right, IE_Pressed, this, &AGunshipPawn::OnFlareKey);
 }
 
 bool AGunshipPawn::CanUseKeys() const
@@ -895,6 +908,16 @@ void AGunshipPawn::OnMouseY(float Value)
 	{
 		const UGunshipSettings* Settings = UGunshipSettings::Get(this);
 		Mouse.Y += Player->PlayerInput->GetRawKeyValue(EKeys::MouseY) * GunshipPlane::MouseStep * Fov * (Settings ? Settings->MouseSpeed : 1.f);
+	}
+}
+
+void AGunshipPawn::ReadStick(float DeltaSeconds)
+{
+	const APlayerController* Player = Cast<APlayerController>(GetController());
+	if (CanUseKeys() && !bAutoFire && Player && Player->IsLocalController())
+	{
+		const UGunshipSettings* Settings = UGunshipSettings::Get(this);
+		Mouse += PadInput::Stick(*Player, true, 2.0) * (GunshipPlane::StickStep * Fov * DeltaSeconds * (Settings ? Settings->StickSpeed : 1.f));
 	}
 }
 

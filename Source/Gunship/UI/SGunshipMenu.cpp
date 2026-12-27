@@ -20,6 +20,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Shared/GunshipHub.h"
 #include "Shared/GunshipSettings.h"
+#include "Shared/PadInput.h"
 #include "UI/SensorPaint.h"
 #include "UI/SettingsStore.h"
 #include "World/PlaceFinder.h"
@@ -79,6 +80,47 @@ namespace MenuLocal
 		{TEXT("F"), TEXT("FLARES")},
 		{TEXT("C V N T B"), TEXT("LOOK, VIEW, NIGHT, HEAT, DAY")},
 		{TEXT("ESC / P"), TEXT("PAUSE")}};
+	/** The same for the Xbox controller. */
+	static const TCHAR* const PadKeys[9][2] = {
+		{TEXT("RIGHT STICK"), TEXT("AIM")},
+		{TEXT("RT"), TEXT("FIRE")},
+		{TEXT("LT"), TEXT("ZOOM")},
+		{TEXT("LB / RB"), TEXT("25 MM, 40 MM, 105 MM")},
+		{TEXT("Y"), TEXT("NEXT PICTURE")},
+		{TEXT("A / X"), TEXT("NIGHT VISION / THERMAL")},
+		{TEXT("B"), TEXT("FLARES")},
+		{TEXT("D-PAD DOWN, < >"), TEXT("SQUAD MARKS, HELMET CAMERA")},
+		{TEXT("MENU BUTTON"), TEXT("PAUSE")}};
+	static const TCHAR* const PadSquadKeys[9][2] = {
+		{TEXT("LEFT STICK, CLICK"), TEXT("WALK, RUN")},
+		{TEXT("A / B"), TEXT("JUMP / CROUCH")},
+		{TEXT("RT / LT"), TEXT("FIRE / AIM")},
+		{TEXT("X / Y"), TEXT("RELOAD / SWAP WEAPON")},
+		{TEXT("D-PAD UP"), TEXT("NIGHT VISION")},
+		{TEXT("LB"), TEXT("CHOOSE THE GUNSHIP'S GUN")},
+		{TEXT("RB"), TEXT("MARK A TARGET FOR IT")},
+		{TEXT("D-PAD DOWN, < >"), TEXT("SQUAD MARKS, HELMET CAMERA")},
+		{TEXT("MENU BUTTON"), TEXT("PAUSE")}};
+	static const TCHAR* const PadHelicopterKeys[9][2] = {
+		{TEXT("LEFT STICK"), TEXT("PITCH AND ROLL")},
+		{TEXT("RIGHT STICK"), TEXT("COLLECTIVE AND PEDALS")},
+		{TEXT("RT / LT"), TEXT("GUN / ROCKETS")},
+		{TEXT("A"), TEXT("HOVER HOLD")},
+		{TEXT("B"), TEXT("FLARES")},
+		{TEXT("LB + RIGHT STICK"), TEXT("LOOK ROUND")},
+		{TEXT("Y / X"), TEXT("OUTSIDE VIEW / NEXT PICTURE")},
+		{TEXT("D-PAD DOWN, < >"), TEXT("SQUAD MARKS, HELMET CAMERA")},
+		{TEXT("MENU BUTTON"), TEXT("PAUSE")}};
+	static const TCHAR* const PadJetKeys[9][2] = {
+		{TEXT("LEFT STICK"), TEXT("ROLL AND PULL")},
+		{TEXT("RIGHT STICK"), TEXT("THROTTLE AND RUDDER")},
+		{TEXT("RB"), TEXT("AFTERBURNER")},
+		{TEXT("RT / LT"), TEXT("GUN / ROCKETS")},
+		{TEXT("A"), TEXT("MISSILE, WITH A LOCK")},
+		{TEXT("B"), TEXT("FLARES")},
+		{TEXT("LB + RIGHT STICK"), TEXT("LOOK ROUND")},
+		{TEXT("Y / X"), TEXT("OUTSIDE VIEW / NEXT PICTURE")},
+		{TEXT("MENU BUTTON"), TEXT("PAUSE")}};
 }
 
 void SGunshipMenu::Construct(const FArguments& InArgs)
@@ -415,6 +457,10 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 			[Settings] { return FString::Printf(TEXT("%.2f"), Settings.IsValid() ? Settings->MouseSpeed : 1.f); },
 			[Settings] { return Settings.IsValid() ? (Settings->MouseSpeed - 0.2f) / 2.8f : 0.3f; },
 			[Settings](float Part) { if (Settings.IsValid()) { Settings->MouseSpeed = 0.2f + FMath::Clamp(Part, 0.f, 1.f) * 2.8f; } });
+		Slider(TEXT("STICK SPEED"),
+			[Settings] { return FString::Printf(TEXT("%.2f"), Settings.IsValid() ? Settings->StickSpeed : 1.f); },
+			[Settings] { return Settings.IsValid() ? (Settings->StickSpeed - 0.2f) / 2.8f : 0.3f; },
+			[Settings](float Part) { if (Settings.IsValid()) { Settings->StickSpeed = 0.2f + FMath::Clamp(Part, 0.f, 1.f) * 2.8f; } });
 		Slider(TEXT("VOLUME"),
 			[Settings] { return FString::Printf(TEXT("%.0f%%"), (Settings.IsValid() ? Settings->Volume : 1.f) * 100.f); },
 			[Settings] { return Settings.IsValid() ? Settings->Volume : 1.f; },
@@ -624,7 +670,25 @@ void SGunshipMenu::StepRow(int32 Row, int32 Way)
 
 FReply SGunshipMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
 {
-	const FKey Key = InKeyEvent.GetKey();
+	FKey Key = InKeyEvent.GetKey();
+	PadInput::Saw(Key, 1.f);
+	const bool bPad = Key.IsGamepadKey();
+	if (bPad)
+	{
+		// From here on it is the key it stands for
+		Key = Key == EKeys::Gamepad_DPad_Up || Key == EKeys::Gamepad_LeftStick_Up ? EKeys::Up
+			: Key == EKeys::Gamepad_DPad_Down || Key == EKeys::Gamepad_LeftStick_Down ? EKeys::Down
+			: Key == EKeys::Gamepad_DPad_Left || Key == EKeys::Gamepad_LeftStick_Left ? EKeys::Left
+			: Key == EKeys::Gamepad_DPad_Right || Key == EKeys::Gamepad_LeftStick_Right ? EKeys::Right
+			: Key == EKeys::Gamepad_FaceButton_Bottom ? EKeys::Enter
+			: Key == EKeys::Gamepad_FaceButton_Right || (Key == EKeys::Gamepad_Special_Right && Root == EMenuPage::Pause) ? EKeys::Escape
+			: EKeys::Invalid;
+		if (Key == EKeys::Invalid)
+		{
+			// Slate would move the focus away with some of the others
+			return FReply::Handled();
+		}
+	}
 	const int32 Count = FMath::Max(Rows.Num(), 1);
 	if (Rows.IsValidIndex(Picked) && Rows[Picked].Type)
 	{
@@ -641,7 +705,7 @@ FReply SGunshipMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InK
 		}
 		if (Key != EKeys::Up && Key != EKeys::Down && Key != EKeys::Enter && Key != EKeys::Escape)
 		{
-			return FReply::Unhandled();
+			return bPad ? FReply::Handled() : FReply::Unhandled();
 		}
 	}
 	if (Key == EKeys::Up || Key == EKeys::W)
@@ -681,6 +745,12 @@ FReply SGunshipMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InK
 	return FReply::Handled();
 }
 
+FReply SGunshipMenu::OnAnalogValueChanged(const FGeometry& MyGeometry, const FAnalogInputEvent& InAnalogInputEvent)
+{
+	// The sticks also come as buttons, see OnKeyDown. Slate must not look for another widget with them
+	return FReply::Handled();
+}
+
 FReply SGunshipMenu::OnKeyChar(const FGeometry& MyGeometry, const FCharacterEvent& InCharacterEvent)
 {
 	if (Rows.IsValidIndex(Picked) && Rows[Picked].Type && !InCharacterEvent.IsControlDown())
@@ -701,6 +771,10 @@ FReply SGunshipMenu::OnMouseMove(const FGeometry& MyGeometry, const FPointerEven
 	}
 	// Only a mouse that really moves: else it would fight with the arrow keys
 	const int32 Row = MouseEvent.GetCursorDelta().IsNearlyZero() ? INDEX_NONE : RowAt(Point);
+	if (!MouseEvent.GetCursorDelta().IsNearlyZero())
+	{
+		PadInput::bInUse = false;
+	}
 	if (Row != INDEX_NONE)
 	{
 		Pick(Row);
@@ -1003,7 +1077,10 @@ void SGunshipMenu::DrawControls(FSensorPaint& Pen) const
 	const FSlateFontInfo Font = FSensorPaint::Mono(14.f, 50);
 	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
 	const int32 Flies = UAirSession::GetWish();
-	const auto& Shown = Flies == 1 ? HelicopterKeys : Flies == 2 ? JetKeys : Settings && Settings->bSquad && IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")) ? SquadKeys : Keys;
+	const bool bSquad = Settings && Settings->bSquad && IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground"));
+	const auto& Board = Flies == 1 ? HelicopterKeys : Flies == 2 ? JetKeys : bSquad ? SquadKeys : Keys;
+	const auto& Pad = Flies == 1 ? PadHelicopterKeys : Flies == 2 ? PadJetKeys : bSquad ? PadSquadKeys : PadKeys;
+	const auto& Shown = PadInput::bInUse ? Pad : Board;
 	float Y = 370.f;
 	for (int32 Line = 0; Line < 9; ++Line)
 	{

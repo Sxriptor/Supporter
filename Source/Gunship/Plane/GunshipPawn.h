@@ -124,6 +124,8 @@ private:
 	bool CanUseKeys() const;
 	void OnMouseX(float Value);
 	void OnMouseY(float Value);
+	/** The controller: a held stick keeps turning, so this needs the time. */
+	void ReadStick(float DeltaSeconds);
 	void OnFire();
 	void OnFireEnd();
 	void OnZoom();

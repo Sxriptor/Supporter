@@ -1,5 +1,7 @@
 # Gunship
 
+[Draft voice recordings and aircraft notification lookup](Docs/VOICE-MAP.md)
+
 A low poly gunship game made with Unreal Engine 5.9. You are the gunner of a plane circling a real town, and you look down through
 its sensor camera while a friendly squad crosses the town on foot. Keep them alive until the pick-up.
 
@@ -41,6 +43,27 @@ Close the Unreal editor before you build. If Unreal is not in `C:\Program Files\
 | F | Flares |
 | M | Marks |
 | Esc or P | Pause |
+
+### Xbox controller
+
+Plug it in and use it, also in the menu: stick or D-pad to choose, A to press, B to go back. The hints on the screen follow what you touched last.
+STICK SPEED is in the settings. Typing an address still needs the keyboard.
+
+| | Gunner | Squad | Helicopter | Jet | Van |
+|---|---|---|---|---|---|
+| Left stick | | walk, click to run | tilt | roll and pull | steer |
+| Right stick | aim | look | up and down, pedals | throttle, rudder | look, click for behind |
+| RT / LT | fire / zoom | fire / aim | gun / rockets | gun / rockets | gas / brake |
+| RB | next gun | mark a target | | afterburner | inside, outside |
+| LB | last gun | choose the gunship's gun | hold: right stick looks round | hold: right stick looks round | |
+| A | night vision | jump | hover hold | missile | handbrake |
+| B | flares | crouch | flares | flares | hold: leave the van |
+| X | thermal | reload | next vision mode | next vision mode | headlights |
+| Y | next vision mode | swap weapon | outside view | outside view | map |
+| D-pad up | | night vision | | | night vision |
+| View | | | show the keys | show the keys | show the keys |
+
+For everybody: Menu pauses, D-pad down is marks, D-pad left and right the helmet camera.
 
 ## Roles
 

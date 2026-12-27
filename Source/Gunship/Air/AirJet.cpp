@@ -1,4 +1,5 @@
 #include "Air/AirFlight.h"
+#include "Shared/PadInput.h"
 #include "Shared/LowPoly.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
@@ -90,7 +91,7 @@ void AAirFlight::Seek(const FAirCommand& I,float Dt)
 	}
 	Locked = Best;
 	LockText = FString::Printf(TEXT("KESTREL  %d%%  %s"),int32(Throttle*100),
-		SeekTime>0 ? TEXT("REARM") : Best ? TEXT("LOCK [MMB]") : TEXT("SEARCH"));
+		SeekTime>0 ? TEXT("REARM") : Best ? PadInput::Say(TEXT("LOCK [MMB]"),TEXT("LOCK [A]")) : TEXT("SEARCH"));
 	if (!I.bSeek || !Best || SeekTime>0) return;
 	FireRocket(At,(Best->GetActorLocation()-At).GetSafeNormal()*72000,Best);
 	SeekTime = 7;
