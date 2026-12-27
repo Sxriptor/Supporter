@@ -385,7 +385,8 @@ void SAirHud::DrawMarks(FSensorPaint& Pen, const FEye& Eye, const UGunshipHub& H
 		Pen.Path({At - Dir * 12.f + Side * 9.f, At, At - Dir * 12.f - Side * 9.f}, 2.2f, Color);
 		Pen.Text(At.X - Dir.X * (30.f + 32.f * FMath::Abs(Dir.X)), At.Y - Dir.Y * 26.f - 8.f, Name, Small, .5f, Color);
 	};
-	const auto OnScreen = [&Pen](const FVector2f& P) { return P.X > 30.f && P.Y > 30.f && P.X < Pen.Size.X - 30.f && P.Y < Pen.Size.Y - 30.f; };
+	// The task and the radio have the top
+	const auto OnScreen = [&Pen](const FVector2f& P) { return P.X > 30.f && P.Y > 112.f && P.X < Pen.Size.X - 30.f && P.Y < Pen.Size.Y - 30.f; };
 	const auto Mark = [&](const FVector& Place, const FString& Name, const FLinearColor& Color)
 	{
 		FVector2f At;

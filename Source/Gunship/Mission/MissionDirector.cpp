@@ -1,5 +1,6 @@
 #include "Mission/MissionDirector.h"
 
+#include "Ground/GroundGame.h"
 #include "Air/AirFlight.h"
 #include "Plane/GunshipPawn.h"
 #include "Ground/GroundPawn.h"
@@ -351,6 +352,10 @@ void AMissionDirector::StartMission()
 	if (Mode == 4 && Flown > 0 && Picked && !Picked->bSquad)
 	{
 		FieldOp = Flown == 2 ? EFieldOp::Photo : EFieldOp::Rescue;
+	}
+	else if (Mode == 4 && Flown == 0 && UGroundGame::IsWanted() && GetNetMode() == NM_Standalone)
+	{
+		FieldOp = EFieldOp::Van;
 	}
 	Reports = 0;
 	if (IsJob() && !StartJob())
@@ -1342,6 +1347,11 @@ int32 AMissionDirector::CountNear(float Distance) const
 
 void AMissionDirector::Say(FName Line, float Pause)
 {
+	// The gunship's crew is not on this radio
+	if (Driver)
+	{
+		return;
+	}
 	UGunshipHub* Hub = GetHub();
 	const double Time = Now();
 	const double* Last = LastSaid.Find(Line);

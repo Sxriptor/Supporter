@@ -3,6 +3,9 @@
 #include "CollisionQueryParams.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "InputKeyEventArgs.h"
 #include "Gunship.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -394,4 +397,33 @@ void AAirFlight::FlyRotor(const FAirCommand& I,float Dt,FRotator& R,const FVecto
 	const FVector Horizontal(Motion.X,Motion.Y,0);
 	const double Drag = .055 + Horizontal.Size()*.000014;
 	Motion += (Disc*(981.*Collective)-FVector(0,0,981)-Horizontal*Drag)*Dt;
+}
+
+void AAirFlight::HandTest(APlayerController& P,float Dt)
+{
+	const float T = TestTime;
+	TestTime += Dt;
+	struct FMove { float From, To, X, Y; };
+	struct FPress { float From, To; FKey Key; };
+	// Mouse counts a second: 1000 is about 3 cm with an ordinary mouse
+	static const TArray<FMove> JetMoves = {{3,3.4f,1200,0},{7,7.4f,-1200,0},{11,14,0,500},{30,30.5f,1000,0},{31,36,60,700}};
+	static const TArray<FPress> JetKeys = {{17,18,EKeys::D},{20,26,EKeys::SpaceBar},{20,26,EKeys::LeftShift},{38,39,EKeys::A},{41,43,EKeys::S},{44,46,EKeys::E}};
+	static const TArray<FMove> HeliMoves = {{3,3.5f,0,-800},{7,7.5f,900,0},{14,14.5f,-900,0},{26,26.6f,3000,0}};
+	static const TArray<FPress> HeliKeys = {{18,18.1f,EKeys::X},{29,29.1f,EKeys::X},{35,36,EKeys::LeftShift},{38,39,EKeys::SpaceBar},{41,42,EKeys::D},{44,44.5f,EKeys::W}};
+	const auto Send = [&P](const FKey& Key,EInputEvent Event) { P.InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),Key,Event,Event==IE_Pressed ? 1.f : 0.f,false,0)); };
+	for (const FMove& M : bJet ? JetMoves : HeliMoves)
+	{
+		const float Part = FMath::Max(0.f,FMath::Min(TestTime,M.To)-FMath::Max(T,M.From));
+		if (Part<=0) continue;
+		if (M.X) P.InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),EKeys::MouseX,M.X*Part,Dt,1,0));
+		if (M.Y) P.InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),EKeys::MouseY,M.Y*Part,Dt,1,0));
+	}
+	for (const FPress& K : bJet ? JetKeys : HeliKeys)
+	{
+		if (T<K.From && TestTime>=K.From) Send(K.Key,IE_Pressed);
+		if (T<K.To && TestTime>=K.To) Send(K.Key,IE_Released);
+	}
+	const FRotator Turn = GetActorRotation();
+	if (int32(TestTime*2)!=int32(T*2)) UE_LOG(LogGunship,Log,TEXT("Hand %.1f s: pitch %.0f roll %.0f yaw %.0f, stick %.2f %.2f, lever %.2f, height %.0f m, speed %.0f m/s, load %.1f g, hover %d"),
+		int32(TestTime*2)*.5f,Turn.Pitch,Turn.Roll,Turn.Yaw,Stick.X,Stick.Y,bJet ? Throttle : Lever,Clearance*.01,Motion.Size()*.01,GForce,bHover);
 }

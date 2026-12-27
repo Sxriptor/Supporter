@@ -5,8 +5,11 @@
 #include "Shared/GunshipTypes.h"
 #include "MissionDirector.generated.h"
 
+class ADriveVan;
 class APlaneBase;
 class AUnitBase;
+class AVanUnit;
+class FVanNavigator;
 class UGunshipHub;
 
 /**
@@ -87,7 +90,7 @@ private:
 	void TickMarch(float DeltaSeconds);
 	void TickHold();
 	void TickFieldOp(float DeltaSeconds);
-	enum class EFieldOp : uint8 { Standard, Scout, Relay, Air, Rescue, Photo };
+	enum class EFieldOp : uint8 { Standard, Scout, Relay, Air, Rescue, Photo, Van };
 	EFieldOp FieldOp = EFieldOp::Standard;
 	float FieldProgress = 0.f;
 	float FieldSample = 0.f;
@@ -103,7 +106,7 @@ private:
 	void TickLanding();
 
 	//~ Missions without a squad, in PilotJobs.cpp
-	bool IsJob() const { return FieldOp == EFieldOp::Rescue || FieldOp == EFieldOp::Photo; }
+	bool IsJob() const { return FieldOp == EFieldOp::Rescue || FieldOp == EFieldOp::Photo || FieldOp == EFieldOp::Van; }
 	/** False if this town has no room for it. */
 	bool StartJob();
 	void BriefJob();
@@ -111,6 +114,21 @@ private:
 	void TickRescue(float Step);
 	void TickPhoto(float Step);
 	void EndJob(bool bWon, const FString& Words);
+
+	//~ Wrong Turn, in VanJob.cpp
+	bool StartVan();
+	void BriefVan();
+	void TickVan(float Step);
+	/** On foot from here on. */
+	void LeaveVan(const FString& Why);
+	void SendPatrols(float Step);
+	TSharedPtr<FVanNavigator> Navigator;
+	UPROPERTY() TObjectPtr<AVanUnit> Van;
+	UPROPERTY() TObjectPtr<ADriveVan> Driver;
+	UPROPERTY() TObjectPtr<APlaneBase> OldPlane;
+	TWeakObjectPtr<AUnitBase> Walker;
+	float VanTick = 0.f, NextPatrol = 0.f;
+
 	/** Words on the screen, for what has no recording. */
 	void Tell(const TCHAR* Who, const FString& Words) const;
 	/** Open ground with room for a rotor. */

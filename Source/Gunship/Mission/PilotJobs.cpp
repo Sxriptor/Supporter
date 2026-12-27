@@ -65,6 +65,10 @@ bool AMissionDirector::FindLanding(const FVector& Near, float MaxDistance, FVect
 
 bool AMissionDirector::StartJob()
 {
+	if (FieldOp == EFieldOp::Van)
+	{
+		return StartVan();
+	}
 	UGunshipHub* Hub = GetHub();
 	const double Reach = FMath::Min((Hub->Place ? Hub->Place->GetExtent() : 80000.0) * 0.6, 48000.0);
 	const double Turn = Random.FRandRange(0.0, 360.0);
@@ -130,6 +134,11 @@ bool AMissionDirector::StartJob()
 
 void AMissionDirector::BriefJob()
 {
+	if (FieldOp == EFieldOp::Van)
+	{
+		BriefVan();
+		return;
+	}
 	const bool bPhoto = FieldOp == EFieldOp::Photo;
 	if (BriefLine == 0 && LegTime > 0.8f)
 	{
@@ -160,7 +169,7 @@ void AMissionDirector::EndJob(bool bWon, const FString& Words)
 	SetTask(FString());
 	Hub->EndReason = FText::FromString(Words);
 	ForPlanes([](APlaneBase& Plane) { Plane.SetInControl(false); });
-	Tell(TEXT("COMMANDER"), Words + (bWon ? TEXT(". Good flying.") : TEXT(". Come home.")));
+	Tell(TEXT("COMMANDER"), Words + (bWon ? FieldOp == EFieldOp::Van ? TEXT(". Good driving.") : TEXT(". Good flying.") : TEXT(". Come home.")));
 	UE_LOG(LogGunship, Display, TEXT("%s after %.0f s: %s, score %d"), bWon ? TEXT("Won") : TEXT("Lost"), Hub->MissionTime, *Words, Hub->Score);
 	Hub->SetPhase(bWon ? EMissionPhase::Won : EMissionPhase::Lost);
 }
@@ -176,7 +185,11 @@ void AMissionDirector::TickJob(float DeltaSeconds)
 	}
 	const float Step = JobTick;
 	JobTick = 0.f;
-	if (FieldOp == EFieldOp::Photo)
+	if (FieldOp == EFieldOp::Van)
+	{
+		TickVan(Step);
+	}
+	else if (FieldOp == EFieldOp::Photo)
 	{
 		TickPhoto(Step);
 	}

@@ -207,6 +207,8 @@ private:
 	void Crash(float Damage, const TCHAR* Into);
 	/** -AirTest: flies a fixed programme with the player's controls. */
 	FAirCommand TestFlight(float Dt);
+	/** -HandTest: sends mouse moves and keys through the game's own input, as a hand would. */
+	void HandTest(APlayerController& P, float Dt);
 	float TestTime = 0, TestRest = 0;
 	/** The collective lever, 0 to 1. Stays where it is put. Half holds the height when level. */
 	float Lever = .5f;

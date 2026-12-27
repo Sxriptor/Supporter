@@ -373,6 +373,8 @@ float AAirFlight::TakeDamage(float Amount,const FDamageEvent&,AController*,AActo
 FAirCommand AAirFlight::Controls(APlayerController& P,float Dt)
 {
 	const auto Held = [&P](const FKey& Key) { return P.IsInputKeyDown(Key) ? 1.f : 0.f; };
+	static const bool bHands = AirLocal::Flag(TEXT("HandTest"));
+	if (bHands) HandTest(P,Dt);
 	const float Feel = GetFeel();
 	float X,Y;
 	P.GetInputMouseDelta(X,Y);

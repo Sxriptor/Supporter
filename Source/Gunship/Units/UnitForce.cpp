@@ -1,5 +1,6 @@
 #include "Units/UnitForce.h"
 
+#include "Drive/VanUnit.h"
 #include "Air/AirFlight.h"
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -264,6 +265,11 @@ AUnitBase* AUnitForce::SpawnTruck(const FVector& Where, const FVector& Target, i
 		Truck->LoadRiders(Target, Riders);
 	}
 	return Truck;
+}
+
+AVanUnit* AUnitForce::SpawnVan(const FVector& Where)
+{
+	return Cast<AVanUnit>(Spawn(AVanUnit::StaticClass(), EUnitKind::Truck, ETeam::Friendly, Where));
 }
 
 void AUnitForce::CallPickup(const FVector& Where)

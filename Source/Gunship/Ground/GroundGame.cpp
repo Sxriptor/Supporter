@@ -16,6 +16,7 @@
 #include "Misc/Parse.h"
 #include "Mission/GunshipPlayerController.h"
 #include "Air/AirFlight.h"
+#include "Drive/DriveVan.h"
 #include "Plane/GunshipPawn.h"
 #include "Shared/GunshipSettings.h"
 #include "Shared/GunshipHub.h"
@@ -103,7 +104,7 @@ void UGroundGame::Tick(float DeltaTime)
 				BeginAsGuest(*Mine);
 			}
 		}
-		else if (bSquadIsThere && IsWanted())
+		else if (bSquadIsThere && IsWanted() && !ADriveVan::IsDriving(this))
 		{
 			Begin();
 		}

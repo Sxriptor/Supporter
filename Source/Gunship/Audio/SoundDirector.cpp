@@ -444,7 +444,8 @@ void ASoundDirector::UpdateLevels(float DeltaSeconds)
 {
 	Duck = FMath::FInterpTo(Duck, RadioState == ERadioState::Talking ? 0.5f : 1.f, DeltaSeconds, 7.f);
 	// From the ground it is a hum far up
-	const float Outside = Duck * (bInMenu ? 0.4f : 1.f) * (UGunshipHub::IsOnFoot(this) ? 0.1f : 1.f);
+	const UGunshipHub* Mine = UGunshipHub::Get(this);
+	const float Outside = Duck * (bInMenu ? 0.4f : 1.f) * (UGunshipHub::IsOnFoot(this) || (Mine && Mine->Plane && Mine->Plane->ActorHasTag(TEXT("InVan"))) ? 0.1f : 1.f);
 	if (IsValid(PlaneLoop))
 	{
 		PlaneLoop->SetVolumeMultiplier(SoundDirectorPrivate::PlaneVolume * Outside);

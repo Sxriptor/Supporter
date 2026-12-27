@@ -317,7 +317,7 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 				}
 				const IConsoleVariable* Air = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Air"));
 				const int32 Flown = Air && !Settings->bSquad ? Air->GetInt() : 0;
-				return Flown == 2 ? TEXT("LAST LIGHT") : Flown == 1 ? TEXT("ONE SEAT LEFT") : TEXT("PILOTS ONLY");
+				return Flown == 2 ? TEXT("LAST LIGHT") : Flown == 1 ? TEXT("ONE SEAT LEFT") : Settings->bSquad ? TEXT("WRONG TURN") : TEXT("PILOTS OR SQUAD");
 			},
 			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->FieldOp = (FMath::Clamp(Settings->FieldOp, 0, 4) + Way + 5) % 5; } });
 		Choice(TEXT("ENEMIES"),
@@ -768,7 +768,7 @@ FReply SGunshipMenu::OnMouseButtonUp(const FGeometry& MyGeometry, const FPointer
 
 float SGunshipMenu::RowHeight(int32 Row) const
 {
-	return Rows.IsValidIndex(Row) && Rows[Row].bBig ? 72.f : (Page == EMenuPage::Main ? 44.f : 50.f);
+	return Rows.IsValidIndex(Row) && Rows[Row].bBig ? 72.f : (Page == EMenuPage::Main ? 40.f : 50.f);
 }
 
 float SGunshipMenu::RowTop(int32 Row) const

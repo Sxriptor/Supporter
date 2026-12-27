@@ -230,7 +230,7 @@ void ASoldierUnit::Think(float Gap)
 	{
 		WantSpeed = 455.f + (Number % 4) * 55.f;
 		bSees = Enemy && Distance < 1200.f && GetForce().CanSee(GetChest(), Enemy->GetChest(), this);
-		bHalt = bSees && Distance < 145.f;
+		bHalt = bSees && Distance < 145.f + Enemy->GetGirth();
 		if (bSees)
 		{
 			DropPath();
@@ -463,7 +463,7 @@ void ASoldierUnit::Fight(float Dt)
 		ShotIn -= Dt;
 		AGroundUnit* Victim = Target.Get();
 		if (ShotIn <= 0.f && Victim && Victim->IsTarget() && bSees &&
-			FVector::Dist(GetActorLocation(), Victim->GetActorLocation()) <= 175. &&
+			FVector::Dist(GetActorLocation(), Victim->GetActorLocation()) <= 175. + Victim->GetGirth() &&
 			GetForce().CanSee(GetChest(), Victim->GetChest(), this))
 		{
 			ShotIn = 1.25f;
@@ -471,7 +471,8 @@ void ASoldierUnit::Fight(float Dt)
 			Bite.Team = Team;
 			Bite.Weapon = EGunWeapon::Ground;
 			Bite.Location = GetChest();
-			Bite.Damage = 4.f;
+			// Fists on sheet metal
+			Bite.Damage = Victim->GetGirth() > 0.f ? 2.f : 4.f;
 			Victim->Hurt(Bite.Damage, Bite);
 		}
 		return;

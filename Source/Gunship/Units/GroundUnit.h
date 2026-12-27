@@ -80,6 +80,8 @@ public:
 	virtual FVector GetChest() const;
 	/** How easy it is to hit: 1 is a man standing in the open. */
 	virtual float GetExposure() const { return 1.f; }
+	/** From its middle to its side, for the infected who want to get at it, cm. */
+	virtual float GetGirth() const { return 0.f; }
 	/** Can be shot at by others. */
 	virtual bool IsTarget() const { return bAlive; }
 	void GivePath(bool bFound, TArray<FVector>& Points);

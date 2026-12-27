@@ -5,6 +5,7 @@
 #include "UnitForce.generated.h"
 
 class AAirFlight;
+class AVanUnit;
 class AGroundUnit;
 class APickupUnit;
 class UGunshipHub;
@@ -35,6 +36,8 @@ public:
 	virtual void ShowRocket(const FVector& From, const FVector& To, float Speed) override;
 	virtual void ShowMissile(const FVector& From, APlaneBase* Prey, const FVector& PreyAt) override;
 
+	/** The radio van of Wrong Turn, right there and not somewhere near. */
+	AVanUnit* SpawnVan(const FVector& Where);
 	/** A guest's: takes in a unit that the host sent. */
 	void Adopt(AGroundUnit& Unit);
 

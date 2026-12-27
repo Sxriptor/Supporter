@@ -49,6 +49,9 @@ public:
 	virtual bool FindDoor(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutInside, FVector& OutDoor) const override;
 	virtual bool FindRoadPoint(const FVector& Near, float MinDistance, float MaxDistance, FRandomStream& Random, FVector& OutPoint) const override;
 
+	/** Null until it is ready. */
+	const FPlaceData* GetData() const { return Built ? &Built->Data : nullptr; }
+
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
