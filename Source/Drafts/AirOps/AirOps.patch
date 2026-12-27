@@ -1,0 +1,257 @@
+diff --git a/Source/Gunship/Mission/MissionDirector.h b/Source/Gunship/Mission/MissionDirector.h
+index b99161b..403f57e 100644
+--- a/Source/Gunship/Mission/MissionDirector.h
++++ b/Source/Gunship/Mission/MissionDirector.h
+@@ -85,11 +85,19 @@ private:
+ 	void TickMarch(float DeltaSeconds);
+ 	void TickHold();
+ 	void TickFieldOp(float DeltaSeconds);
+-	enum class EFieldOp : uint8 { Standard, Scout, Relay };
++	enum class EFieldOp : uint8 { Standard, Scout, Relay, Air };
+ 	EFieldOp FieldOp = EFieldOp::Standard;
+ 	float FieldProgress = 0.f;
+ 	float FieldSample = 0.f;
+ 	int32 Reports = 0;
++	struct FAirReport
++	{
++		FVector Previous = FVector::ZeroVector;
++		bool bLocated = false;
++		float Work = 0.f;
++	};
++	TMap<TWeakObjectPtr<APlaneBase>, FAirReport> AirReports;
++	void SampleAirSite(const FVector& Site, float Step, int32 Quota);
+ 	void TickLanding();
+ 	void CallHelicopter();
+ 	void Win();
+diff --git a/Source/Gunship/Mission/MissionDirector.cpp b/Source/Gunship/Mission/MissionDirector.cpp
+index b3012dc..d915b8d 100644
+--- a/Source/Gunship/Mission/MissionDirector.cpp
++++ b/Source/Gunship/Mission/MissionDirector.cpp
+@@ -1,6 +1,7 @@
+ #include "Mission/MissionDirector.h"
+ 
+ #include "Air/AirFlight.h"
++#include "Plane/GunshipPawn.h"
+ #include "Ground/GroundPawn.h"
+ #include "Engine/World.h"
+ #include "EngineUtils.h"
+@@ -344,7 +345,7 @@ void AMissionDirector::StartMission()
+ 	PlanRoute();
+ 	const UGunshipSettings* Picked = UGunshipSettings::Get(this);
+ 	const int32 Mode = Picked ? Picked->FieldOp : 0;
+-	FieldOp = Mode == 1 ? EFieldOp::Scout : Mode == 2 ? EFieldOp::Relay : EFieldOp::Standard;
++	FieldOp = Mode == 3 && Picked && !Picked->bSquad ? EFieldOp::Air : Mode == 1 ? EFieldOp::Scout : Mode == 2 ? EFieldOp::Relay : EFieldOp::Standard;
+ 	Reports = 0;
+ 	Middle = Follow = Start;
+ 	SpawnSquad();
+@@ -602,8 +603,13 @@ void AMissionDirector::StartMarch(int32 Index)
+ 	GoalIndex = Index;
+ 	const bool bLast = Index == Goals.Num() - 1;
+ 	SetTask(bLast ? TEXT("Cover the squad to the landing zone") + Street(Goals[Index]) : FString::Printf(TEXT("Cover the squad to checkpoint %d of %d%s"), Index + 1, Goals.Num() - 1, *Street(Goals[Index])), Goals[Index]);
++	AirReports.Reset();
+ 	FieldProgress = FieldSample = 0.f;
+-	if (!bLast && FieldOp == EFieldOp::Scout)
++	if (!bLast && FieldOp == EFieldOp::Air)
++	{
++		SetTask(TEXT("Air Ops | reach the marked site"), Goals[Index]);
++	}
++	else if (!bLast && FieldOp == EFieldOp::Scout)
+ 	{
+ 		SetTask(TEXT("Scout ahead: aim at marker or move within 12 m"), Goals[Index]);
+ 	}
+@@ -626,7 +632,7 @@ void AMissionDirector::TickMarch(float DeltaSeconds)
+ 	{
+ 		return;
+ 	}
+-	if (FieldOp == EFieldOp::Scout && GoalIndex < Goals.Num() - 1)
++	if ((FieldOp == EFieldOp::Scout || FieldOp == EFieldOp::Air) && GoalIndex < Goals.Num() - 1)
+ 	{
+ 		TickFieldOp(DeltaSeconds);
+ 	}
+@@ -665,6 +671,7 @@ void AMissionDirector::TickMarch(float DeltaSeconds)
+ 		if (TimesStuck == 2 && FindSpot(Middle + (Goals[GoalIndex] - Middle).GetClampedToMaxSize2D(5000.0), 0.f, 4000.f, false, Nearer) && WayLength(Middle, Nearer, Length))
+ 		{
+ 			Goals[GoalIndex] = Nearer;
++			AirReports.Reset();
+ 			FieldProgress = FieldSample = 0.f;
+ 			LeftToGoal = FVector::Dist2D(Middle, Nearer);
+ 			GetHub()->ObjectivePlace = Nearer;
+@@ -687,6 +694,7 @@ void AMissionDirector::Arrive()
+ 		FVector Here;
+ 		Goals[GoalIndex] = FindSpot(Middle, 0.f, bLast ? 8000.f : 2500.f, false, Here) ? Here : OnGround(Middle);
+ 		OrderSquad(Goals[GoalIndex]);
++		AirReports.Reset();
+ 		FieldProgress = FieldSample = 0.f;
+ 	}
+ 	SetLeg(bLast ? ELeg::Landing : ELeg::Hold);
+@@ -716,6 +724,78 @@ void AMissionDirector::Arrive()
+ 	PlanWave(bLast ? MissionLocal::Checkpoints : GoalIndex);
+ }
+ 
++void AMissionDirector::SampleAirSite(const FVector& Site, float Step, int32 Quota)
++{
++	FString Hint = TEXT("Waiting for flight crew");
++	float Best = -1.f;
++	ForPlanes([&](APlaneBase& Plane)
++	{
++		if (!Plane.IsPlayerControlled() || Plane.GetView().Hull <= 0.f) return;
++		const FVector Here = Plane.GetActorLocation();
++		const double Range = FVector::Dist2D(Here, Site);
++		const double Height = Here.Z - Site.Z;
++		FAirReport& R = AirReports.FindOrAdd(TWeakObjectPtr<APlaneBase>(&Plane));
++		FString Action;
++		if (AAirFlight* Flight = Cast<AAirFlight>(&Plane))
++		{
++			if (Flight->bHostile || !Flight->IsUp()) return;
++			if (Flight->IsJet())
++			{
++				// Cross the camera gate, then carry the recording clear of the site.
++				if (Range <= 14000.0 && Height >= 5000.0 && Height <= 22000.0)
++				{
++					R.Work = 0.5f;
++				}
++				if (R.Work >= 0.5f && Range >= 35000.0 && Height >= 25000.0)
++				{
++					R.Work = 1.f;
++				}
++				Action = R.Work > 0.f ? TEXT("Climb 250m+ | exit 350m") : TEXT("Pass 50-220m above site");
++			}
++			else
++			{
++				const bool bStable = R.bLocated && Step > 0.f && FVector::Dist(Here, R.Previous) <= 1000.0 * Step;
++				if (Step > 0.f)
++				{
++					R.Previous = Here;
++					R.bLocated = true;
++					if (Range <= 4000.0 && Height >= 1500.0 && Height <= 6500.0 && bStable)
++					{
++						R.Work += Step / 6.f;
++					}
++					else
++					{
++						R.Work = FMath::Max(0.f, R.Work - Step / 12.f);
++					}
++				}
++				Action = TEXT("Winch | hover 15-65m");
++			}
++		}
++		else if (Cast<AGunshipPawn>(&Plane))
++		{
++			const FSensorView View = Plane.GetView();
++			const bool bThermal = View.Vision == EVision::WhiteHot || View.Vision == EVision::BlackHot;
++			if (FVector::Dist(View.Aim, Site) <= 2000.0)
++			{
++				if (R.Work < 0.5f && bThermal) R.Work = FMath::Min(0.5f, R.Work + Step / 4.f);
++				else if (R.Work >= 0.5f && !bThermal) R.Work += Step / 4.f;
++			}
++			Action = R.Work < 0.5f ? TEXT("Thermal | aim at site") : TEXT("Confirm in TV or NVG");
++		}
++		else return;
++		if (R.Work > Best)
++		{
++			Best = R.Work;
++			Hint = Action;
++		}
++	});
++	FieldProgress = FMath::Max(0.f, Best);
++	const FString Clock = Leg == ELeg::March ? FString() : FString::Printf(TEXT(" %ds"), FMath::Max(0, FMath::CeilToInt(90.f - LegTime)));
++	SetTask(FString::Printf(TEXT("Air %d/%d%s | %s"), Reports, Quota, *Clock,
++		FieldProgress >= 1.f ? TEXT("Secured | cover approach") :
++		*FString::Printf(TEXT("%s %d%%"), *Hint, FMath::Max(0, FMath::FloorToInt(Best * 100.f)))), Site);
++}
++
+ void AMissionDirector::TickFieldOp(float DeltaSeconds)
+ {
+ 	FieldSample += DeltaSeconds;
+@@ -728,8 +808,14 @@ void AMissionDirector::TickFieldOp(float DeltaSeconds)
+ 	const FVector Site = Goals[GoalIndex];
+ 	const int32 Quota = FMath::Min(2, Goals.Num() - 1);
+ 	const bool bScout = FieldOp == EFieldOp::Scout;
+-	const float Required = bScout ? 4.f : 20.f;
+-	if (bScout)
++	const bool bAir = FieldOp == EFieldOp::Air;
++	const float Required = bAir ? 1.f : bScout ? 4.f : 20.f;
++	if (bAir)
++	{
++		if (FieldProgress < Required) SampleAirSite(Site, Step, Quota);
++		if (Leg == ELeg::March || (FieldProgress < Required && LegTime < 90.f)) return;
++	}
++	else if (bScout)
+ 	{
+ 		bool bGround = false;
+ 		bool bWatching = false;
+@@ -783,7 +869,7 @@ void AMissionDirector::TickFieldOp(float DeltaSeconds)
+ 	if (FieldProgress >= Required)
+ 	{
+ 		++Reports;
+-		GetHub()->Score += bScout ? 300 : 450;
++		GetHub()->Score += bAir ? 500 : bScout ? 300 : 450;
+ 	}
+ 	if (Reports >= Quota)
+ 	{
+@@ -795,7 +881,7 @@ void AMissionDirector::TickFieldOp(float DeltaSeconds)
+ 	}
+ 	else
+ 	{
+-		Lose(bScout ? TEXT("Insufficient reconnaissance") : TEXT("Relay network offline"), TEXT("mission_lost"));
++		Lose(bAir ? TEXT("Air survey incomplete") : bScout ? TEXT("Insufficient reconnaissance") : TEXT("Relay network offline"), TEXT("mission_lost"));
+ 	}
+ }
+ 
+diff --git a/Source/Gunship/Air/AirFlight.cpp b/Source/Gunship/Air/AirFlight.cpp
+index 2b6fbde..97f0689 100644
+--- a/Source/Gunship/Air/AirFlight.cpp
++++ b/Source/Gunship/Air/AirFlight.cpp
+@@ -336,6 +336,15 @@ FText AAirFlight::Mission() const
+ 	if (!H) return FText::GetEmpty();
+ 	if (H->Phase==EMissionPhase::Won) return FText::FromString(TEXT("THE SQUAD IS OUT"));
+ 	if (H->Phase==EMissionPhase::Lost) return FText::FromString(TEXT("MISSION LOST: ")+H->EndReason.ToString().ToUpper());
++	const FString Task = H->Objective.ToString();
++	if (Task.StartsWith(TEXT("Air ")))
++	{
++		const FVector Offset = H->ObjectivePlace - GetActorLocation();
++		const double Turn = FRotator::NormalizeAxis(Offset.Rotation().Yaw - GetActorRotation().Yaw);
++		return FText::FromString(FString::Printf(TEXT("%s | %s %.0f DEG  %.0f M  SITE ALT %+.0f M | %s"),
++			*Task.ToUpper(), Turn < 0.f ? TEXT("LEFT") : TEXT("RIGHT"), FMath::Abs(Turn),
++			Offset.Size2D() * .01, -Offset.Z * .01, bJet ? TEXT("PASS <140 M") : TEXT("R<40 M  SPD<36 KM/H")));
++	}
+ 	return FText::FromString(FString::Printf(TEXT("%s   |   SQUAD %d/%d   KILLS %d   VEH %d   SCORE %d"),
+ 		*H->Objective.ToString().ToUpper(),H->SquadAlive,H->SquadTotal,H->Kills,H->VehicleKills,H->Score));
+ }
+diff --git a/Source/Gunship/UI/SGunshipMenu.cpp b/Source/Gunship/UI/SGunshipMenu.cpp
+index 0631eb5..bd22b24 100644
+--- a/Source/Gunship/UI/SGunshipMenu.cpp
++++ b/Source/Gunship/UI/SGunshipMenu.cpp
+@@ -36,7 +36,7 @@ namespace MenuLocal
+ 	static constexpr float ValueX = 290.f;
+ 	static constexpr float SliderW = 230.f;
+ 	static const TCHAR* const Levels[3] = {TEXT("EASY"), TEXT("NORMAL"), TEXT("HARD")};
+-	static const TCHAR* const Missions[3] = {TEXT("ESCORT"), TEXT("EYES AHEAD"), TEXT("DEAD AIR")};
++	static const TCHAR* const Missions[4] = {TEXT("ESCORT"), TEXT("EYES AHEAD"), TEXT("DEAD AIR"), TEXT("AIR OPS")};
+ 	static const TCHAR* const LevelNotes[3] = {TEXT("FEWER ATTACKERS, MISSILES HURT LESS"), TEXT("THE WAY IT IS MEANT"), TEXT("BIG WAVES, MORE ARMOR")};
+ 	static const TCHAR* const Keys[9][2] = {
+ 		{TEXT("MOUSE"), TEXT("AIM")},
+@@ -309,8 +309,8 @@ void SGunshipMenu::OpenPage(EMenuPage New)
+ 			});
+ 		Button(TEXT("PLAY AT YOUR ADDRESS"), [this] { OpenPage(EMenuPage::Address); });
+ 		Choice(TEXT("MISSION"),
+-			[Settings]() -> FString { return MenuLocal::Missions[Settings.IsValid() ? FMath::Clamp(Settings->FieldOp, 0, 2) : 0]; },
+-			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->FieldOp = (FMath::Clamp(Settings->FieldOp, 0, 2) + Way + 3) % 3; } });
++			[Settings]() -> FString { return MenuLocal::Missions[Settings.IsValid() ? FMath::Clamp(Settings->FieldOp, 0, 3) : 0]; },
++			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->FieldOp = (FMath::Clamp(Settings->FieldOp, 0, 3) + Way + 4) % 4; } });
+ 		Choice(TEXT("ENEMIES"),
+ 			[Settings]() -> FString { return Settings.IsValid() && Settings->bZombies ? TEXT("ZOMBIES") : TEXT("MILITARY"); },
+ 			[Settings](int32) { if (Settings.IsValid()) Settings->bZombies = !Settings->bZombies; });
+diff --git a/Source/Gunship/Shared/GunshipSettings.h b/Source/Gunship/Shared/GunshipSettings.h
+index 596775e..e1c9658 100644
+--- a/Source/Gunship/Shared/GunshipSettings.h
++++ b/Source/Gunship/Shared/GunshipSettings.h
+@@ -17,7 +17,7 @@ public:
+ 	FName PlaceId = TEXT("ouarzazate");
+ 	bool bNight = true;
+ 	bool bZombies = false;
+-	/** 0 hold every checkpoint, 1 scout the places ahead, 2 guard the radio team */
++	/** 0 hold every checkpoint, 1 scout the places ahead, 2 guard the radio team, 3 air operations */
+ 	int32 FieldOp = 0;
+ 	/** With the squad on the ground instead of at the guns. */
+ 	bool bSquad = false;

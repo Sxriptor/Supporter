@@ -1,0 +1,215 @@
+diff --git a/Source/Gunship/Mission/MissionDirector.h b/Source/Gunship/Mission/MissionDirector.h
+index a1b0bb3..b99161b 100644
+--- a/Source/Gunship/Mission/MissionDirector.h
++++ b/Source/Gunship/Mission/MissionDirector.h
+@@ -84,6 +84,12 @@ private:
+ 	void TickBriefing();
+ 	void TickMarch(float DeltaSeconds);
+ 	void TickHold();
++	void TickFieldOp(float DeltaSeconds);
++	enum class EFieldOp : uint8 { Standard, Scout, Relay };
++	EFieldOp FieldOp = EFieldOp::Standard;
++	float FieldProgress = 0.f;
++	float FieldSample = 0.f;
++	int32 Reports = 0;
+ 	void TickLanding();
+ 	void CallHelicopter();
+ 	void Win();
+diff --git a/Source/Gunship/Mission/MissionDirector.cpp b/Source/Gunship/Mission/MissionDirector.cpp
+index 62be144..a7ff33e 100644
+--- a/Source/Gunship/Mission/MissionDirector.cpp
++++ b/Source/Gunship/Mission/MissionDirector.cpp
+@@ -1,6 +1,8 @@
+ #include "Mission/MissionDirector.h"
+ 
+ #include "Air/AirFlight.h"
++#include "Ground/GroundPawn.h"
++#include "HAL/IConsoleManager.h"
+ #include "Engine/World.h"
+ #include "EngineUtils.h"
+ #include "GameFramework/WorldSettings.h"
+@@ -16,6 +18,8 @@
+ 
+ namespace MissionLocal
+ {
++	static TAutoConsoleVariable<int32> FieldOpMode(TEXT("Gunship.FieldOp"), 0,
++		TEXT("Next mission: 0 standard, 1 scout, 2 relay."));
+ 	static constexpr int32 SquadSize = 6;
+ 	static constexpr int32 Checkpoints = 3;
+ 	static constexpr int32 MostHostiles = 45;
+@@ -341,6 +345,9 @@ void AMissionDirector::StartMission()
+ 	Hub->MissionTime = 0.f;
+ 	Hub->EndReason = FText::GetEmpty();
+ 	PlanRoute();
++	const int32 Mode = MissionLocal::FieldOpMode.GetValueOnGameThread();
++	FieldOp = Mode == 1 ? EFieldOp::Scout : Mode == 2 ? EFieldOp::Relay : EFieldOp::Standard;
++	Reports = 0;
+ 	Middle = Follow = Start;
+ 	SpawnSquad();
+ 	SetLeg(ELeg::Briefing);
+@@ -551,7 +558,14 @@ void AMissionDirector::Tick(float DeltaSeconds)
+ 	}
+ 	else if (Leg == ELeg::Hold)
+ 	{
+-		TickHold();
++		if (FieldOp == EFieldOp::Standard)
++		{
++			TickHold();
++		}
++		else
++		{
++			TickFieldOp(DeltaSeconds);
++		}
+ 	}
+ 	else if (Leg == ELeg::Landing)
+ 	{
+@@ -590,6 +604,15 @@ void AMissionDirector::StartMarch(int32 Index)
+ 	GoalIndex = Index;
+ 	const bool bLast = Index == Goals.Num() - 1;
+ 	SetTask(bLast ? TEXT("Cover the squad to the landing zone") + Street(Goals[Index]) : FString::Printf(TEXT("Cover the squad to checkpoint %d of %d%s"), Index + 1, Goals.Num() - 1, *Street(Goals[Index])), Goals[Index]);
++	FieldProgress = FieldSample = 0.f;
++	if (!bLast && FieldOp == EFieldOp::Scout)
++	{
++		SetTask(TEXT("Scout ahead: aim at marker or move within 12 m"), Goals[Index]);
++	}
++	else if (!bLast && FieldOp == EFieldOp::Relay)
++	{
++		SetTask(TEXT("Escort the radio team to the next relay"), Goals[Index]);
++	}
+ 	LeftToGoal = FVector::Dist2D(Middle, Goals[Index]);
+ 	NoProgress = 0.f;
+ 	TimesStuck = 0;
+@@ -605,6 +628,10 @@ void AMissionDirector::TickMarch(float DeltaSeconds)
+ 	{
+ 		return;
+ 	}
++	if (FieldOp == EFieldOp::Scout && GoalIndex < Goals.Num() - 1)
++	{
++		TickFieldOp(DeltaSeconds);
++	}
+ 	const double Left = FVector::Dist2D(Middle, Goals[GoalIndex]);
+ 	if (Left < 1800.0 || LegTime > 240.f)
+ 	{
+@@ -640,6 +667,7 @@ void AMissionDirector::TickMarch(float DeltaSeconds)
+ 		if (TimesStuck == 2 && FindSpot(Middle + (Goals[GoalIndex] - Middle).GetClampedToMaxSize2D(5000.0), 0.f, 4000.f, false, Nearer) && WayLength(Middle, Nearer, Length))
+ 		{
+ 			Goals[GoalIndex] = Nearer;
++			FieldProgress = FieldSample = 0.f;
+ 			LeftToGoal = FVector::Dist2D(Middle, Nearer);
+ 			GetHub()->ObjectivePlace = Nearer;
+ 		}
+@@ -661,6 +689,7 @@ void AMissionDirector::Arrive()
+ 		FVector Here;
+ 		Goals[GoalIndex] = FindSpot(Middle, 0.f, bLast ? 8000.f : 2500.f, false, Here) ? Here : OnGround(Middle);
+ 		OrderSquad(Goals[GoalIndex]);
++		FieldProgress = FieldSample = 0.f;
+ 	}
+ 	SetLeg(bLast ? ELeg::Landing : ELeg::Hold);
+ 	GatherTick = 0.f;
+@@ -671,6 +700,16 @@ void AMissionDirector::Arrive()
+ 		HelicopterCall = 25.f;
+ 		NextRefill = 30.f;
+ 	}
++	else if (FieldOp != EFieldOp::Standard)
++	{
++		FieldSample = 0.f;
++		if (FieldOp == EFieldOp::Relay)
++		{
++			SendAmbient();
++		}
++		TickFieldOp(0.f);
++		return;
++	}
+ 	else
+ 	{
+ 		SetTask(FString::Printf(TEXT("Checkpoint %d of %d: hold off the attack"), GoalIndex + 1, Goals.Num() - 1), Goals[GoalIndex]);
+@@ -679,6 +718,89 @@ void AMissionDirector::Arrive()
+ 	PlanWave(bLast ? MissionLocal::Checkpoints : GoalIndex);
+ }
+ 
++void AMissionDirector::TickFieldOp(float DeltaSeconds)
++{
++	FieldSample += DeltaSeconds;
++	if (DeltaSeconds > 0.f && FieldSample < 0.2f)
++	{
++		return;
++	}
++	const float Step = FMath::Min(FieldSample, 0.4f);
++	FieldSample = 0.f;
++	const FVector Site = Goals[GoalIndex];
++	const int32 Quota = FMath::Min(2, Goals.Num() - 1);
++	const bool bScout = FieldOp == EFieldOp::Scout;
++	const float Required = bScout ? 4.f : 20.f;
++	if (bScout)
++	{
++		bool bGround = false;
++		bool bWatching = false;
++		for (TActorIterator<AGroundPawn> It(GetWorld()); It; ++It)
++		{
++			if (It->IsPlayerControlled())
++			{
++				bGround = true;
++				bWatching |= !It->GetView().bDown && FVector::Dist2D(It->GetActorLocation(), Site) <= 1200.0;
++			}
++		}
++		ForPlanes([&](APlaneBase& Plane)
++		{
++			if (!bGround || Plane.IsPlayerControlled())
++			{
++				bWatching |= FVector::Dist(Plane.GetView().Aim, Site) <= 1800.0;
++			}
++		});
++		if (bWatching)
++		{
++			FieldProgress += Step;
++		}
++		if (Leg == ELeg::March || (FieldProgress < Required && LegTime < 25.f))
++		{
++			const FString Clock = Leg == ELeg::March ? FString() : FString::Printf(TEXT(" %ds"), FMath::CeilToInt(25.f - LegTime));
++			SetTask(FString::Printf(TEXT("Recon %d/%d%s | aim or enter 12 m | %d%%"), Reports, Quota, *Clock,
++				FMath::Min(100, FMath::FloorToInt(100.f * FieldProgress / Required))), Site);
++			if (FieldProgress >= Required)
++			{
++				SetTask(TEXT("Site mapped | cover squad approach"), Site);
++			}
++			return;
++		}
++	}
++	else
++	{
++		const bool bBlocked = CountNear(4500.f) > 0;
++		if (!bBlocked)
++		{
++			FieldProgress += Step;
++		}
++		if (FieldProgress < Required && LegTime < 60.f)
++		{
++			SetTask(FString::Printf(TEXT("Relay %d/%d %ds | %d%% | %s"), Reports, Quota, FMath::CeilToInt(60.f - LegTime),
++				FMath::FloorToInt(100.f * FieldProgress / Required),
++				bBlocked ? TEXT("clear squad radius 45 m") : TEXT("transmitting")), Site);
++			return;
++		}
++	}
++
++	if (FieldProgress >= Required)
++	{
++		++Reports;
++		GetHub()->Score += bScout ? 300 : 450;
++	}
++	if (Reports >= Quota)
++	{
++		StartMarch(Goals.Num() - 1);
++	}
++	else if (Reports + Goals.Num() - GoalIndex - 2 >= Quota)
++	{
++		StartMarch(GoalIndex + 1);
++	}
++	else
++	{
++		Lose(bScout ? TEXT("Insufficient reconnaissance") : TEXT("Relay network offline"), TEXT("mission_lost"));
++	}
++}
++
+ void AMissionDirector::TickHold()
+ {
+ 	if (!Groups.IsEmpty() || LegTime < 32.f)

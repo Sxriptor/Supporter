@@ -1,0 +1,171 @@
+﻿Role,VoiceID,Language,Usage,Cue,Take,Delivery,Words,EnglishMeaning,Filename,VoiceLanguage
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,brief_1,1,steady,"Nightjar, we're on station. See that squad down there? That's Badger. We're their cover.",,vo_brief_1_1,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,brief_2,1,instructing,Watch for a flash every second. That's a friendly strobe. Keep your fire clear of those lights.,,vo_brief_2_1,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,brief_3,1,firm,Engage armed hostiles only. Stay with Badger until they're on that bird.,,vo_brief_3_1,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,weapons_free,1,firm,"Gunner, you're clear to fire.",,vo_weapons_free_1,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,weapons_free,2,firm,Weapons free.,,vo_weapons_free_2,ko
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,kill_1,1,quiet,Target down.,,vo_kill_1_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,kill_1,2,quiet,He's down.,,vo_kill_1_2,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,kill_1,3,quiet,Got him.,,vo_kill_1_3,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,kill_multi,1,clipped,Multiple down.,,vo_kill_multi_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,kill_multi,2,clipped,That got the group.,,vo_kill_multi_2,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,kill_vehicle,1,clipped,Vehicle destroyed.,,vo_kill_vehicle_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,kill_vehicle,2,clipped,Vehicle's out.,,vo_kill_vehicle_2,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,good_hit,1,focused,Good hit.,,vo_good_hit_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,good_hit,2,focused,On target.,,vo_good_hit_2,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,good_hit,3,focused,Solid hit.,,vo_good_hit_3,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,miss,1,focused,Miss. Adjusting.,,vo_miss_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,miss,2,focused,No hit.,,vo_miss_2,hi
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,danger_close,1,sharp,Watch those strobes. Badger's close.,,vo_danger_close_1,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,danger_close,2,sharp,Too close to friendlies. Hold fire.,,vo_danger_close_2,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,friendly_hit,1,urgent,Check fire! That's Badger!,,vo_friendly_hit_1,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,friendly_hit,2,urgent,Cease fire! You're hitting our people!,,vo_friendly_hit_2,ko
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,reload_105,1,routine,Loading one-oh-five.,,vo_reload_105_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,reload_105,2,routine,One-oh-five's reloading.,,vo_reload_105_2,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,reload_105,3,routine,Big gun's loading.,,vo_reload_105_3,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,gun_25,1,routine,Twenty-five ready.,,vo_gun_25_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,gun_25,2,routine,Twenty-five up.,,vo_gun_25_2,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,gun_40,1,routine,Forty ready.,,vo_gun_40_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,gun_40,2,routine,Forty's up.,,vo_gun_40_2,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,gun_105,1,routine,One-oh-five ready.,,vo_gun_105_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,gun_105,2,routine,One-oh-five up.,,vo_gun_105_2,hi
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,missile_warning,1,urgent,"Missile! Flares, now!",,vo_missile_warning_1,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,missile_warning,2,urgent,Launch! Pop flares!,,vo_missile_warning_2,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,missile_defeated,1,relieved,We're clear.,,vo_missile_defeated_1,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,missile_defeated,2,relieved,Missile missed.,,vo_missile_defeated_2,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,plane_hit,1,strained,We're hit! I've still got her.,,vo_plane_hit_1,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,plane_hit,2,strained,Took a hit! Still flying.,,vo_plane_hit_2,ru
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,vision_night,1,routine,Night vision on.,,vo_vision_night_1,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,vision_thermal,1,routine,Thermal up.,,vo_vision_thermal_1,hi
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,idle_1,1,low,Keep an eye on those rooftops.,,vo_idle_1_1,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,idle_1,2,low,Check the side streets.,,vo_idle_1_2,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,idle_1,3,low,Find Badger's strobes again.,,vo_idle_1_3,ko
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_moving,1,steady,Badger's moving.,,vo_squad_moving_1,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_moving,2,steady,Badger reports they're on the move.,,vo_squad_moving_2,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_contact,1,urgent,Badger's taking fire!,,vo_squad_contact_1,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_contact,2,urgent,Contact on Badger!,,vo_squad_contact_2,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_pinned,1,urgent,Badger's pinned down. They need us now!,,vo_squad_pinned_1,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_pinned,2,urgent,Squad can't move. They're under heavy fire!,,vo_squad_pinned_2,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_vehicle,1,alert,Badger reports a vehicle closing on them.,,vo_squad_vehicle_1,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_vehicle,2,alert,Vehicle headed for Badger!,,vo_squad_vehicle_2,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_armor,1,urgent,Badger's calling out armor!,,vo_squad_armor_1,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_armor,2,urgent,Armor near the squad!,,vo_squad_armor_2,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_checkpoint,1,steady,Badger made the checkpoint.,,vo_squad_checkpoint_1,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_checkpoint,2,steady,Squad's at the checkpoint.,,vo_squad_checkpoint_2,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_lz,1,alert,Badger's at the landing zone. They're ready for pickup.,,vo_squad_lz_1,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_man_down,1,tense,Badger reports a man down!,,vo_squad_man_down_1,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_man_down,2,tense,We've lost one on the ground.,,vo_squad_man_down_2,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_thanks,1,warm,Badger says thanks for that one.,,vo_squad_thanks_1,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_thanks,2,warm,"They saw that, Gunner. They send their thanks.",,vo_squad_thanks_2,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_aboard,1,relieved,Badger confirms they're aboard.,,vo_squad_aboard_1,en
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,helo_inbound,1,focused,Ferry One's inbound. Keep the landing zone clear.,,vo_helo_inbound_1,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,helo_landing,1,focused,Ferry One's on the ground. Watch your fire.,,vo_helo_landing_1,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,helo_leaving,1,relieved,Ferry One's lifting off.,,vo_helo_leaving_1,ru
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,mission_won,1,warm,"Lantern confirms Badger's out. Nice work, crew. Let's head home.",,vo_mission_won_1,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,mission_lost,1,subdued,We've lost contact with Badger. Lantern's calling us home.,,vo_mission_lost_1,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,mission_lost_friendly_fire,1,stern,Cease fire. We hit our own people. Guns locked. We're going home.,,vo_mission_lost_friendly_fire_1,ko
+System,uyVNoMrnUku1dZyVEXwD,en,System,missile_warning,3,"Korean accent, calm automated warning",Missile incoming!,,vo_missile_warning_3,ko
+System,uyVNoMrnUku1dZyVEXwD,en,System,missile_warning,4,"Korean accent, calm automated warning",Missile launch detected.,,vo_missile_warning_4,ko
+System,uyVNoMrnUku1dZyVEXwD,en,System,missile_warning,5,"Korean accent, calm automated warning",Deploy flares.,,vo_missile_warning_5,ko
+System,uyVNoMrnUku1dZyVEXwD,en,System,missile_defeated,3,"Korean accent, calm automated warning",Missile evaded.,,vo_missile_defeated_3,ko
+System,uyVNoMrnUku1dZyVEXwD,en,System,missile_defeated,4,"Korean accent, calm automated warning",Threat cleared.,,vo_missile_defeated_4,ko
+System,uyVNoMrnUku1dZyVEXwD,en,System,plane_hit,3,"Korean accent, calm automated warning",Damage detected.,,vo_plane_hit_3,ko
+System,uyVNoMrnUku1dZyVEXwD,en,System,vision_night,2,"Korean accent, calm automated warning",Night vision enabled.,,vo_vision_night_2,ko
+System,uyVNoMrnUku1dZyVEXwD,en,System,vision_thermal,2,"Korean accent, calm automated warning",Thermal imaging enabled.,,vo_vision_thermal_2,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,danger_close,3,sharp,Hold it! Check the strobes.,,vo_danger_close_3,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,danger_close,4,sharp,Watch your spacing. That's our squad down there.,,vo_danger_close_4,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,idle_1,4,quiet,Don't lose them in the shadows.,,vo_idle_1_4,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,idle_1,5,quiet,Take another look behind those buildings.,,vo_idle_1_5,ko
+Commander,uyVNoMrnUku1dZyVEXwD,en,Radio,friendly_hit,3,urgent,Off the trigger! Those are ours!,,vo_friendly_hit_3,ko
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,missile_warning,6,urgent,Flares! We've got a launch!,,vo_missile_warning_6,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,missile_warning,7,urgent,Missile in the air!,,vo_missile_warning_7,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,plane_hit,4,strained,That shook us up. Still airborne.,,vo_plane_hit_4,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,plane_hit,5,strained,Felt that one!,,vo_plane_hit_5,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,missile_defeated,5,exhale,Lost him. We're clear.,,vo_missile_defeated_5,ru
+Pilot,rkz9RdHtTBFALJVUb6Mx,en,Radio,missile_defeated,6,exhale,Went right past us.,,vo_missile_defeated_6,ru
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,kill_1,4,understated,He's down. Moving on.,,vo_kill_1_4,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,kill_1,5,understated,One down.,,vo_kill_1_5,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,good_hit,4,focused,Right on him.,,vo_good_hit_4,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,good_hit,5,focused,That's a hit.,,vo_good_hit_5,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,miss,3,quiet,Off the mark.,,vo_miss_3,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,miss,4,quiet,No joy on that one.,,vo_miss_4,hi
+Gunner,V5edweUl22SRhFZeRyuH,en,Radio,reload_105,4,routine,Stand by on the big gun.,,vo_reload_105_4,hi
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_contact,3,urgent,Badger's calling for support!,,vo_squad_contact_3,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_contact,4,urgent,They're taking rounds down there!,,vo_squad_contact_4,en
+Radio Operator,VWH2c3eNaWZMOIq4VMUS,en,Radio,squad_pinned,3,tense,Badger can't get out of cover.,,vo_squad_pinned_3,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_moving,3,low,"Nightjar, Badger. We're moving out.",,vo_squad_moving_3,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_moving,4,low,We're on the move. Stay with us.,,vo_squad_moving_4,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_pinned,4,shouting over fire,"Nightjar, we can't cross!",,vo_squad_pinned_4,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_pinned,5,shouting over fire,We're stuck here! Can you get them off us?,,vo_squad_pinned_5,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_checkpoint,3,catching breath,Badger here. We've made the checkpoint.,,vo_squad_checkpoint_3,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_checkpoint,4,catching breath,Checkpoint reached. Give us a second.,,vo_squad_checkpoint_4,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_lz,2,urgent,"Ferry One, we're at the pickup. Where are you?",,vo_squad_lz_2,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_lz,3,urgent,Badger at the LZ. Ready to board.,,vo_squad_lz_3,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_aboard,2,shout,"Badger's in! Go, go!",,vo_squad_aboard_2,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_aboard,3,shout,We're aboard! Get us up!,,vo_squad_aboard_3,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_thanks,3,relieved,"Nightjar, you just saved my people.",,vo_squad_thanks_3,en
+Badger Lead,bajNon13EdhNMndG3z05,en,Radio,squad_thanks,4,relieved,That was close. Thanks for sticking with us.,,vo_squad_thanks_4,en
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_contact,5,startled,Shots! We're taking shots!,,vo_squad_contact_5,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_contact,6,startled,"Nightjar, they're firing on us!",,vo_squad_contact_6,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_contact,7,startled,Contact! Everybody down!,,vo_squad_contact_7,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_vehicle,3,breathless,We've got a vehicle coming straight at us!,,vo_squad_vehicle_3,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_vehicle,4,breathless,"Nightjar, you see that vehicle?",,vo_squad_vehicle_4,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_armor,3,alarmed,That's armor! We need help down here!,,vo_squad_armor_3,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_armor,4,alarmed,"Armored contact! Nightjar, do you copy?",,vo_squad_armor_4,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_man_down,3,shaken,Man down! Man down!,,vo_squad_man_down_3,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_man_down,4,shaken,We lost somebody!,,vo_squad_man_down_4,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_man_down,5,shaken,"Nightjar, we've got a man down!",,vo_squad_man_down_5,de
+Badger Two,I592VybgtSQDGgm2P1db,en,Radio,squad_thanks,5,laugh of relief,"Oh, I felt that one. Thanks, Nightjar.",,vo_squad_thanks_5,de
+Ferry One,9bbQiDlqUHxjxYDqFkA9,en,Radio,helo_inbound,2,steady,"Badger, Ferry One. We're coming in.",,vo_helo_inbound_2,ru
+Ferry One,9bbQiDlqUHxjxYDqFkA9,en,Radio,helo_inbound,3,steady,"Nightjar, keep that LZ clear for us.",,vo_helo_inbound_3,ru
+Ferry One,9bbQiDlqUHxjxYDqFkA9,en,Radio,helo_inbound,4,steady,Ferry One inbound for pickup.,,vo_helo_inbound_4,ru
+Ferry One,9bbQiDlqUHxjxYDqFkA9,en,Radio,helo_landing,2,loud over rotors,We're down! Get in!,,vo_helo_landing_2,ru
+Ferry One,9bbQiDlqUHxjxYDqFkA9,en,Radio,helo_landing,3,loud over rotors,"Skids down. Come on, Badger!",,vo_helo_landing_3,ru
+Ferry One,9bbQiDlqUHxjxYDqFkA9,en,Radio,helo_landing,4,loud over rotors,"On the ground. Move, move!",,vo_helo_landing_4,ru
+Ferry One,9bbQiDlqUHxjxYDqFkA9,en,Radio,helo_leaving,2,relieved,Ferry One lifting.,,vo_helo_leaving_2,ru
+Ferry One,9bbQiDlqUHxjxYDqFkA9,en,Radio,helo_leaving,3,relieved,"We're off the deck, Nightjar.",,vo_helo_leaving_3,ru
+Ferry One,9bbQiDlqUHxjxYDqFkA9,en,Radio,helo_leaving,4,relieved,Airborne. Thanks for the cover.,,vo_helo_leaving_4,ru
+Lantern,VjgsT5aF5XmdS15rVG4F,en,Radio,mission_won,2,warm,"Nightjar, Lantern. Badger's clear. Bring it home.",,vo_mission_won_2,en
+Lantern,VjgsT5aF5XmdS15rVG4F,en,Radio,mission_won,3,warm,"Extraction confirmed. Well done, Nightjar.",,vo_mission_won_3,en
+Lantern,VjgsT5aF5XmdS15rVG4F,en,Radio,mission_lost,2,somber,"Nightjar, we've lost Badger. Return to base.",,vo_mission_lost_2,en
+Lantern,VjgsT5aF5XmdS15rVG4F,en,Radio,mission_lost,3,somber,"Badger's gone silent. Nightjar, come home.",,vo_mission_lost_3,en
+Lantern,VjgsT5aF5XmdS15rVG4F,en,Radio,mission_lost_friendly_fire,2,cold,"Nightjar, guns locked. You fired on friendlies. Return to base.",,vo_mission_lost_friendly_fire_2,en
+Lookout,wxweiHvoC2r2jFM7mS8b,ar,Local,enemy_ar_air,1,alarmed,طيارة فوقنا!,Plane overhead!,vo_enemy_ar_air_1,ar
+Lookout,wxweiHvoC2r2jFM7mS8b,ar,Local,enemy_ar_air,2,alarmed,شوفوا فوق!,Look up!,vo_enemy_ar_air_2,ar
+Lookout,wxweiHvoC2r2jFM7mS8b,ar,Local,enemy_ar_air,3,alarmed,رجعت الطيارة!,The plane is back!,vo_enemy_ar_air_3,ar
+Lookout,wxweiHvoC2r2jFM7mS8b,ar,Local,enemy_ar_spot,1,calling out,هناك، عند الحيط!,There by the wall!,vo_enemy_ar_spot_1,ar
+Lookout,wxweiHvoC2r2jFM7mS8b,ar,Local,enemy_ar_spot,2,calling out,شفتهم!,I saw them!,vo_enemy_ar_spot_2,ar
+Lookout,wxweiHvoC2r2jFM7mS8b,ar,Local,enemy_ar_spot,3,calling out,ورا السيارة!,Behind the car!,vo_enemy_ar_spot_3,ar
+Lookout,wxweiHvoC2r2jFM7mS8b,ar,Local,enemy_ar_taunt,1,defiant,شايفك!,I see you!,vo_enemy_ar_taunt_1,ar
+Lookout,wxweiHvoC2r2jFM7mS8b,ar,Local,enemy_ar_taunt,2,defiant,اطلع من هناك!,Come out of there!,vo_enemy_ar_taunt_2,ar
+Rifleman,8T8FEpYLZ3BszjXeQQLY,ar,Local,enemy_ar_cover,1,panicked,انبطحوا!,Get down!,vo_enemy_ar_cover_1,ar
+Rifleman,8T8FEpYLZ3BszjXeQQLY,ar,Local,enemy_ar_cover,2,panicked,عالحيط، بسرعة!,"To the wall, quick!",vo_enemy_ar_cover_2,ar
+Rifleman,8T8FEpYLZ3BszjXeQQLY,ar,Local,enemy_ar_cover,3,panicked,خبّوا حالكم!,Take cover!,vo_enemy_ar_cover_3,ar
+Rifleman,8T8FEpYLZ3BszjXeQQLY,ar,Local,enemy_ar_help,1,strained,ساعدوني!,Help me!,vo_enemy_ar_help_1,ar
+Rifleman,8T8FEpYLZ3BszjXeQQLY,ar,Local,enemy_ar_help,2,strained,أنا هون!,I'm here!,vo_enemy_ar_help_2,ar
+Rifleman,8T8FEpYLZ3BszjXeQQLY,ar,Local,enemy_ar_help,3,strained,لا تتركوني!,Don't leave me!,vo_enemy_ar_help_3,ar
+Rifleman,8T8FEpYLZ3BszjXeQQLY,ar,Local,enemy_ar_reply,1,breathless,وصل صوتك!,I hear you!,vo_enemy_ar_reply_1,ar
+Rifleman,8T8FEpYLZ3BszjXeQQLY,ar,Local,enemy_ar_reply,2,breathless,جاي، جاي!,"Coming, coming!",vo_enemy_ar_reply_2,ar
+Leader,lLoPOp4zZEguJw40MhZX,ar,Local,enemy_ar_move,1,commanding,يلا يا جماعة، تحركوا!,"Come on everyone, move!",vo_enemy_ar_move_1,ar
+Leader,lLoPOp4zZEguJw40MhZX,ar,Local,enemy_ar_move,2,commanding,تعالوا من هون!,Come this way!,vo_enemy_ar_move_2,ar
+Leader,lLoPOp4zZEguJw40MhZX,ar,Local,enemy_ar_move,3,commanding,بسرعة، بسرعة!,"Quick, quick!",vo_enemy_ar_move_3,ar
+Leader,lLoPOp4zZEguJw40MhZX,ar,Local,enemy_ar_check,1,worried,وينكم؟,Where are you all?,vo_enemy_ar_check_1,ar
+Leader,lLoPOp4zZEguJw40MhZX,ar,Local,enemy_ar_check,2,worried,حدا سامعني؟,Can anyone hear me?,vo_enemy_ar_check_2,ar
+Leader,lLoPOp4zZEguJw40MhZX,ar,Local,enemy_ar_check,3,worried,ردّوا عليّ!,Answer me!,vo_enemy_ar_check_3,ar
+Leader,lLoPOp4zZEguJw40MhZX,ar,Local,enemy_ar_cover,4,sharp,ادخلوا جوّا!,Get inside!,vo_enemy_ar_cover_4,ar
+Leader,lLoPOp4zZEguJw40MhZX,ar,Local,enemy_ar_cover,5,sharp,ابعدوا عن الشباك!,Stay away from the window!,vo_enemy_ar_cover_5,ar
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_air,1,alarmed,头顶有飞机！,Plane overhead!,vo_enemy_zh_air_1,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_air,2,alarmed,它又回来了！,It's back!,vo_enemy_zh_air_2,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_cover,1,panicked,趴下！,Get down!,vo_enemy_zh_cover_1,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_cover,2,panicked,快进屋！,Get inside!,vo_enemy_zh_cover_2,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_cover,3,panicked,找掩护！,Take cover!,vo_enemy_zh_cover_3,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_help,1,strained,救救我！,Help me!,vo_enemy_zh_help_1,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_help,2,strained,有人听见吗？,Can anyone hear me?,vo_enemy_zh_help_2,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_taunt,1,angry,我看见你了！,I see you!,vo_enemy_zh_taunt_1,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_taunt,2,angry,出来！,Come out!,vo_enemy_zh_taunt_2,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_move,1,urgent,跟我走！,Follow me!,vo_enemy_zh_move_1,zh
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Local,enemy_zh_move,2,urgent,快跑！,Run!,vo_enemy_zh_move_2,zh
+Lookout,wxweiHvoC2r2jFM7mS8b,ar,Vocal effect,cry_startle,1,sharp gasp followed by a short yell,آه!,,vo_cry_startle_1,ar
+Rifleman,8T8FEpYLZ3BszjXeQQLY,ar,Vocal effect,cry_panic,1,terrified scream cut short by a breath,آآآه!,,vo_cry_panic_1,ar
+Leader,lLoPOp4zZEguJw40MhZX,ar,Vocal effect,cry_startle,2,sudden startled shout then silence,آخ!,,vo_cry_startle_2,ar
+Patrol,DowyQ68vDpgFYdWVGjc3,zh,Vocal effect,cry_panic,2,ragged frightened yell fading into panting,啊！,,vo_cry_panic_2,zh

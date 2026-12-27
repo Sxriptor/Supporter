@@ -1,0 +1,55 @@
+# Role|cue|delivery|take|take
+System|missile_warning|Korean accent, calm automated warning|Missile incoming!|Missile launch detected.|Deploy flares.
+System|missile_defeated|Korean accent, calm automated warning|Missile evaded.|Threat cleared.
+System|plane_hit|Korean accent, calm automated warning|Damage detected.
+System|vision_night|Korean accent, calm automated warning|Night vision enabled.
+System|vision_thermal|Korean accent, calm automated warning|Thermal imaging enabled.
+Commander|danger_close|sharp|Hold it! Check the strobes.|Watch your spacing. That's our squad down there.
+Commander|idle_1|quiet|Don't lose them in the shadows.|Take another look behind those buildings.
+Commander|friendly_hit|urgent|Off the trigger! Those are ours!
+Pilot|missile_warning|urgent|Flares! We've got a launch!|Missile in the air!
+Pilot|plane_hit|strained|That shook us up. Still airborne.|Felt that one!
+Pilot|missile_defeated|exhale|Lost him. We're clear.|Went right past us.
+Gunner|kill_1|understated|He's down. Moving on.|One down.
+Gunner|good_hit|focused|Right on him.|That's a hit.
+Gunner|miss|quiet|Off the mark.|No joy on that one.
+Gunner|reload_105|routine|Stand by on the big gun.
+Radio Operator|squad_contact|urgent|Badger's calling for support!|They're taking rounds down there!
+Radio Operator|squad_pinned|tense|Badger can't get out of cover.
+Badger Lead|squad_moving|low|Nightjar, Badger. We're moving out.|We're on the move. Stay with us.
+Badger Lead|squad_pinned|shouting over fire|Nightjar, we can't cross!|We're stuck here! Can you get them off us?
+Badger Lead|squad_checkpoint|catching breath|Badger here. We've made the checkpoint.|Checkpoint reached. Give us a second.
+Badger Lead|squad_lz|urgent|Ferry One, we're at the pickup. Where are you?|Badger at the LZ. Ready to board.
+Badger Lead|squad_aboard|shout|Badger's in! Go, go!|We're aboard! Get us up!
+Badger Lead|squad_thanks|relieved|Nightjar, you just saved my people.|That was close. Thanks for sticking with us.
+Badger Two|squad_contact|startled|Shots! We're taking shots!|Nightjar, they're firing on us!|Contact! Everybody down!
+Badger Two|squad_vehicle|breathless|We've got a vehicle coming straight at us!|Nightjar, you see that vehicle?
+Badger Two|squad_armor|alarmed|That's armor! We need help down here!|Armored contact! Nightjar, do you copy?
+Badger Two|squad_man_down|shaken|Man down! Man down!|We lost somebody!|Nightjar, we've got a man down!
+Badger Two|squad_thanks|laugh of relief|Oh, I felt that one. Thanks, Nightjar.
+Ferry One|helo_inbound|steady|Badger, Ferry One. We're coming in.|Nightjar, keep that LZ clear for us.|Ferry One inbound for pickup.
+Ferry One|helo_landing|loud over rotors|We're down! Get in!|Skids down. Come on, Badger!|On the ground. Move, move!
+Ferry One|helo_leaving|relieved|Ferry One lifting.|We're off the deck, Nightjar.|Airborne. Thanks for the cover.
+Lantern|mission_won|warm|Nightjar, Lantern. Badger's clear. Bring it home.|Extraction confirmed. Well done, Nightjar.
+Lantern|mission_lost|somber|Nightjar, we've lost Badger. Return to base.|Badger's gone silent. Nightjar, come home.
+Lantern|mission_lost_friendly_fire|cold|Nightjar, guns locked. You fired on friendlies. Return to base.
+# Local enemy speech. Keep each patrol in one language.
+Lookout|enemy_ar_air|alarmed|طيارة فوقنا!=Plane overhead!|شوفوا فوق!=Look up!|رجعت الطيارة!=The plane is back!
+Lookout|enemy_ar_spot|calling out|هناك، عند الحيط!=There by the wall!|شفتهم!=I saw them!|ورا السيارة!=Behind the car!
+Lookout|enemy_ar_taunt|defiant|شايفك!=I see you!|اطلع من هناك!=Come out of there!
+Rifleman|enemy_ar_cover|panicked|انبطحوا!=Get down!|عالحيط، بسرعة!=To the wall, quick!|خبّوا حالكم!=Take cover!
+Rifleman|enemy_ar_help|strained|ساعدوني!=Help me!|أنا هون!=I'm here!|لا تتركوني!=Don't leave me!
+Rifleman|enemy_ar_reply|breathless|وصل صوتك!=I hear you!|جاي، جاي!=Coming, coming!
+Leader|enemy_ar_move|commanding|يلا يا جماعة، تحركوا!=Come on everyone, move!|تعالوا من هون!=Come this way!|بسرعة، بسرعة!=Quick, quick!
+Leader|enemy_ar_check|worried|وينكم؟=Where are you all?|حدا سامعني؟=Can anyone hear me?|ردّوا عليّ!=Answer me!
+Leader|enemy_ar_cover|sharp|ادخلوا جوّا!=Get inside!|ابعدوا عن الشباك!=Stay away from the window!
+Patrol|enemy_zh_air|alarmed|头顶有飞机！=Plane overhead!|它又回来了！=It's back!
+Patrol|enemy_zh_cover|panicked|趴下！=Get down!|快进屋！=Get inside!|找掩护！=Take cover!
+Patrol|enemy_zh_help|strained|救救我！=Help me!|有人听见吗？=Can anyone hear me?
+Patrol|enemy_zh_taunt|angry|我看见你了！=I see you!|出来！=Come out!
+Patrol|enemy_zh_move|urgent|跟我走！=Follow me!|快跑！=Run!
+# Performance directions only. Never read these aloud.
+Lookout|cry_startle|sharp gasp followed by a short yell|آه!
+Rifleman|cry_panic|terrified scream cut short by a breath|آآآه!
+Leader|cry_startle|sudden startled shout then silence|آخ!
+Patrol|cry_panic|ragged frightened yell fading into panting|啊！
