@@ -5,6 +5,7 @@
 #include "UnitForce.generated.h"
 
 class AAirFlight;
+class ABoatUnit;
 class AVanUnit;
 class AGroundUnit;
 class APickupUnit;
@@ -38,6 +39,8 @@ public:
 
 	/** The radio van of Wrong Turn, right there and not somewhere near. */
 	AVanUnit* SpawnVan(const FVector& Where);
+	/** The player's boat, on water that its chart has found. */
+	ABoatUnit* SpawnBoat(const FVector& Where);
 	/** A guest's: takes in a unit that the host sent. */
 	void Adopt(AGroundUnit& Unit);
 

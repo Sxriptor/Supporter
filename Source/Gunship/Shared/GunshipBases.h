@@ -24,6 +24,8 @@ public:
 	virtual float GetExtent() const { return 80000.f; }
 	/** True only over mapped water outside bridges. Elevation in cm. */
 	virtual bool WaterSurface(const FVector& At, double& Z) const { return false; }
+	/** The same, and under bridges too: they lie flat on the water, and a boat with a player in it has to get past them. */
+	virtual bool WaterUnder(const FVector& At, double& Z) const { return WaterSurface(At, Z); }
 	virtual float GroundZ(double X, double Y) const { return 0.f; }
 	/** Around houses and water. Points are on the ground. False if there is no way. */
 	virtual bool FindPath(const FVector& From, const FVector& To, TArray<FVector>& OutPath, bool bPreferRoads = false) const { return false; }

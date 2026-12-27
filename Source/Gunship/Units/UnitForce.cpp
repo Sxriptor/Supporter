@@ -1,5 +1,6 @@
 #include "Units/UnitForce.h"
 
+#include "Drive/BoatUnit.h"
 #include "Drive/VanUnit.h"
 #include "Air/AirFlight.h"
 #include "CollisionQueryParams.h"
@@ -270,6 +271,11 @@ AUnitBase* AUnitForce::SpawnTruck(const FVector& Where, const FVector& Target, i
 AVanUnit* AUnitForce::SpawnVan(const FVector& Where)
 {
 	return Cast<AVanUnit>(Spawn(AVanUnit::StaticClass(), EUnitKind::Truck, ETeam::Friendly, Where));
+}
+
+ABoatUnit* AUnitForce::SpawnBoat(const FVector& Where)
+{
+	return Cast<ABoatUnit>(Spawn(ABoatUnit::StaticClass(), EUnitKind::Dinghy, ETeam::Friendly, Where));
 }
 
 void AUnitForce::CallPickup(const FVector& Where)

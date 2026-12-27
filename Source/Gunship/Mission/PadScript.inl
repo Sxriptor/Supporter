@@ -59,6 +59,15 @@ namespace PadScript
 				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Tour") / FString::Printf(TEXT("%s_%02.0f.png"), *Tag, Move.Value)), true, false);
 				continue;
 			}
+			if (Move.Name.StartsWith(TEXT("TYPE_")))
+			{
+				// TYPE_Main_Street;_Town=1
+				for (const TCHAR Letter : Move.Name.RightChop(5).Replace(TEXT("_"), TEXT(" ")).Replace(TEXT(";"), TEXT(",")))
+				{
+					Slate.ProcessKeyCharEvent(FCharacterEvent(Letter, FModifierKeysState(), 0, false));
+				}
+				continue;
+			}
 			if (Move.Name == TEXT("QUIT"))
 			{
 				FPlatformMisc::RequestExit(false);

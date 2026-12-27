@@ -9,10 +9,10 @@ int32 FPlaceGrid::IndexAt(const FVector2D& Where) const
 	return Row >= 0 && Column >= 0 && Row < Num && Column < Num ? Row * Num + Column : INDEX_NONE;
 }
 
-bool FPlaceGrid::WaterSurface(const FPlaceData& Data, const FVector2D& P, double& Z) const
+bool FPlaceGrid::WaterSurface(const FPlaceData& Data, const FVector2D& P, double& Z, bool bUnderBridges) const
 {
 	const int32 CellIndex = IndexAt(P);
-	if (CellIndex == INDEX_NONE || (Flags[CellIndex] & (Road | Footpath | InHouse))) return false;
+	if (CellIndex == INDEX_NONE || (Flags[CellIndex] & (bUnderBridges ? InHouse : Road | Footpath | InHouse))) return false;
 	const double Bed = Data.GroundZ(P.X, P.Y);
 	if (Data.bSea && Bed < Data.Sea)
 	{

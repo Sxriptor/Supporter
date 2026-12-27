@@ -5,10 +5,14 @@
 #include "Shared/GunshipTypes.h"
 #include "MissionDirector.generated.h"
 
+class ABoatUnit;
+class ABoatProp;
+class ADriveBoat;
 class ADriveVan;
 class APlaneBase;
 class AUnitBase;
 class AVanUnit;
+class FBoatChart;
 class FVanNavigator;
 class UGunshipHub;
 
@@ -90,7 +94,7 @@ private:
 	void TickMarch(float DeltaSeconds);
 	void TickHold();
 	void TickFieldOp(float DeltaSeconds);
-	enum class EFieldOp : uint8 { Standard, Scout, Relay, Air, Rescue, Photo, Van };
+	enum class EFieldOp : uint8 { Standard, Scout, Relay, Air, Rescue, Photo, Van, Boat };
 	EFieldOp FieldOp = EFieldOp::Standard;
 	float FieldProgress = 0.f;
 	float FieldSample = 0.f;
@@ -106,7 +110,7 @@ private:
 	void TickLanding();
 
 	//~ Missions without a squad, in PilotJobs.cpp
-	bool IsJob() const { return FieldOp == EFieldOp::Rescue || FieldOp == EFieldOp::Photo || FieldOp == EFieldOp::Van; }
+	bool IsJob() const { return FieldOp == EFieldOp::Rescue || FieldOp == EFieldOp::Photo || FieldOp == EFieldOp::Van || FieldOp == EFieldOp::Boat; }
 	/** False if this town has no room for it. */
 	bool StartJob();
 	void BriefJob();
@@ -128,6 +132,18 @@ private:
 	UPROPERTY() TObjectPtr<APlaneBase> OldPlane;
 	TWeakObjectPtr<AUnitBase> Walker;
 	float VanTick = 0.f, NextPatrol = 0.f;
+
+	//~ River Run, in BoatJob.cpp. Shares OldPlane, VanTick and NextPatrol with the van
+	bool StartBoat();
+	void BriefBoat();
+	void TickBoat(float Step);
+	void SendBoats(float Step, const FVector& Goal);
+	TSharedPtr<FBoatChart> Chart;
+	UPROPERTY() TObjectPtr<ABoatUnit> Boat;
+	UPROPERTY() TObjectPtr<ADriveBoat> Skipper;
+	/** Crates still in the water. */
+	UPROPERTY() TArray<TObjectPtr<ABoatProp>> Crates;
+	UPROPERTY() TObjectPtr<ABoatProp> Dock;
 
 	/** Words on the screen, for what has no recording. */
 	void Tell(const TCHAR* Who, const FString& Words) const;

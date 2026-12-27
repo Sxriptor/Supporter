@@ -23,8 +23,6 @@ struct FPlaceAnswer
 	FString Json;
 	FString Biome;
 	int32 Houses = 0;
-	/** Of these made up, because the map has roads but hardly any houses here. */
-	int32 Invented = 0;
 	int32 Roads = 0;
 	int32 Trees = 0;
 };

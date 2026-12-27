@@ -113,7 +113,7 @@ bool ADriveVan::IsDriving(const UObject* Context)
 {
 	const UWorld* World = IsValid(Context) ? Context->GetWorld() : nullptr;
 	const APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
-	return Player && Cast<ADriveVan>(Player->GetPawn());
+	return Player && Player->GetPawn() && Player->GetPawn()->ActorHasTag(TEXT("InVan"));
 }
 
 void ADriveVan::Begin(AVanUnit& InVan, TSharedPtr<FVanNavigator> InNavigator)

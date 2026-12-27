@@ -14,7 +14,7 @@ public:
 	/** The house came down: people climb over it now. */
 	void Open(const FPlaceData& Data, int32 House);
 
-	bool WaterSurface(const FPlaceData& Data, const FVector2D& P, double& Z) const;
+	bool WaterSurface(const FPlaceData& Data, const FVector2D& P, double& Z, bool bUnderBridges = false) const;
 	bool IsOpen(const FVector2D& Where) const;
 	/** Open, and connected to the middle of the town. */
 	bool IsReachable(const FVector2D& Where) const;

@@ -41,6 +41,7 @@ public:
 	virtual FString GetStreet(const FVector& Near) const override;
 	virtual float GetExtent() const override;
 	virtual bool WaterSurface(const FVector& At, double& Z) const override;
+	virtual bool WaterUnder(const FVector& At, double& Z) const override;
 	virtual float GroundZ(double X, double Y) const override;
 	/** The first point is where From stands, the last is To or the nearest place to it that can be reached. */
 	virtual bool FindPath(const FVector& From, const FVector& To, TArray<FVector>& OutPath, bool bPreferRoads = false) const override;
