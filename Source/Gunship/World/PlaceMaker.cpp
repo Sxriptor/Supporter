@@ -21,7 +21,7 @@ namespace PlaceMakerLocal
 	static constexpr double FarHalf = 9600.0;
 	static constexpr double FarStep = 200.0;
 	static constexpr int32 MostHouses = 4500;
-	static constexpr int32 MostTrees = 9000;
+	static constexpr int32 MostTrees = 36000;
 	/** The same numbers as COVER in Tools/Places/lib.js. */
 	enum ECover : uint8 { Ground, Grass, Forest, Farm, Sand, Rock, Yard };
 
@@ -181,6 +181,60 @@ namespace PlaceMakerLocal
 				return false;
 			}
 		}
+		return true;
+	}
+
+	static bool Crosses(const FVector2D& A, const FVector2D& B, const FLine& P)
+	{
+		for (int32 I = 0; I < P.Num(); ++I)
+		{
+			const FVector2D &C = P[I], &D = P[(I + 1) % P.Num()];
+			// Those that begin or end where the line does only touch it
+			if (C.Equals(A) || D.Equals(A) || C.Equals(B) || D.Equals(B))
+			{
+				continue;
+			}
+			if (FVector2D::CrossProduct(B - A, C - A) * FVector2D::CrossProduct(B - A, D - A) <= 0.0 && FVector2D::CrossProduct(D - C, A - C) * FVector2D::CrossProduct(D - C, B - C) <= 0.0)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Takes a hole out of an outline that has only one line around it: a slit as wide as a hand leads to the hole. Both counter-clockwise. */
+	static bool Punch(FLine& P, const FLine& Hole)
+	{
+		double Best = 1.e18;
+		int32 From = INDEX_NONE, To = INDEX_NONE;
+		for (int32 I = 0; I < P.Num(); ++I)
+		{
+			for (int32 J = 0; J < Hole.Num(); ++J)
+			{
+				const double Way = FVector2D::DistSquared(P[I], Hole[J]);
+				if (Way < Best && !Crosses(P[I], Hole[J], P) && !Crosses(P[I], Hole[J], Hole))
+				{
+					Best = Way;
+					From = I;
+					To = J;
+				}
+			}
+		}
+		if (From == INDEX_NONE)
+		{
+			return false;
+		}
+		const FVector2D Start = P[From], Next = P[(From + 1) % P.Num()];
+		const FVector2D In = Hole[To], Last = Hole[(To + 1) % Hole.Num()];
+		FLine Way;
+		// Round the hole the other way, and back beside the slit
+		for (int32 K = 0; K < Hole.Num(); ++K)
+		{
+			Way.Add(Hole[(To - K + Hole.Num()) % Hole.Num()]);
+		}
+		Way.Add(In + (Last - In).GetSafeNormal() * FMath::Min(0.3, FVector2D::Distance(In, Last) * 0.4));
+		Way.Add(Start + (Next - Start).GetSafeNormal() * FMath::Min(0.3, FVector2D::Distance(Start, Next) * 0.4));
+		P.Insert(Way, From + 1);
 		return true;
 	}
 
@@ -416,6 +470,8 @@ namespace PlaceMakerLocal
 		TMap<FString, FString> Tags;
 		/** Open lines or closed rings, in metres. */
 		TArray<FLine> Rings;
+		/** Closed too: clearings in a wood, islands in a lake. */
+		TArray<FLine> Holes;
 
 		FString Tag(const TCHAR* Key) const
 		{
@@ -445,7 +501,7 @@ namespace PlaceMakerLocal
 		return Out.Num() > 1;
 	}
 
-	/** The outer rings of a multipolygon, put together from its pieces. */
+	/** The rings of a multipolygon, put together from its pieces. */
 	static void JoinRings(TArray<FLine>& Parts, TArray<FLine>& Out)
 	{
 		const auto Same = [](const FVector2D& A, const FVector2D& B) { return FVector2D::DistSquared(A, B) < 0.0001; };
@@ -534,7 +590,7 @@ namespace PlaceMakerLocal
 			else
 			{
 				const TArray<TSharedPtr<FJsonValue>>* Members = nullptr;
-				TArray<FLine> Parts;
+				TArray<FLine> Parts, Inner;
 				if ((*Element)->TryGetArrayField(TEXT("members"), Members))
 				{
 					for (const TSharedPtr<FJsonValue>& Each : *Members)
@@ -542,13 +598,15 @@ namespace PlaceMakerLocal
 						const TSharedPtr<FJsonObject>* Member = nullptr;
 						FString Role;
 						FLine Line;
-						if (Each.IsValid() && Each->TryGetObject(Member) && (!(*Member)->TryGetStringField(TEXT("role"), Role) || Role != TEXT("inner")) && ReadLine(*Member, Local, Line))
+						if (Each.IsValid() && Each->TryGetObject(Member) && ReadLine(*Member, Local, Line))
 						{
-							Parts.Add(MoveTemp(Line));
+							(*Member)->TryGetStringField(TEXT("role"), Role);
+							(Role == TEXT("inner") ? Inner : Parts).Add(MoveTemp(Line));
 						}
 					}
 				}
 				JoinRings(Parts, Thing.Rings);
+				JoinRings(Inner, Thing.Holes);
 			}
 			if (!Thing.Rings.IsEmpty())
 			{
@@ -656,7 +714,20 @@ namespace PlaceMakerLocal
 	}
 
 	struct FHouse { int32 Kind; double Height; FLine P; };
-	struct FRoad { int32 Class; double Width; FLine P; bool bHomes; };
+	struct FRoad { int32 Class; double Width; FLine P; };
+	/** A wood, a field, a park. Each is the ground one tree has for itself, 0 for no trees. */
+	struct FPatch
+	{
+		uint8 Kind;
+		double Each, Size;
+		FLine P;
+		TArray<FLine> Holes;
+
+		bool Has(const FVector2D& At) const
+		{
+			return Inside(P, At) && !Holes.ContainsByPredicate([&At](const FLine& Hole) { return Inside(Hole, At); });
+		}
+	};
 	struct FStreet { FString Name; FVector2D At; };
 	struct FTree { FVector2D At; double Size; int32 Kind; };
 	struct FCar { FVector2D At; double Yaw; int32 Model; };
@@ -688,12 +759,13 @@ FString PlaceMaker::GetQuery(double Lat, double Lon)
 		const double A = Reach / MetresPerDegree, B = Reach / LonMetres(Lat);
 		return FString::Printf(TEXT("(%.5f,%.5f,%.5f,%.5f)"), Lat - A, Lon - B, Lat + A, Lon + B);
 	};
+	const FString Land = TEXT("^(forest|grass|meadow|farmland|orchard|farmyard|recreation_ground|village_green|cemetery|vineyard|plant_nursery|allotments)$");
 	const FString Near = Box(NearHalf), Town = Box(Half), Wide = Box(FarHalf);
 	return TEXT("[out:json][timeout:90];(way[building]") + Town + TEXT(";relation[building][type=multipolygon]") + Town + TEXT(";way[highway]") + Near
-		+ TEXT(";way[natural~\"^(water|wood|scrub|beach|sand|bare_rock|scree|wetland|grassland)$\"]") + Near + TEXT(";relation[natural~\"^(water|wood)$\"]") + Near
-		+ TEXT(";way[waterway~\"^(riverbank|river|stream|canal)$\"]") + Near
-		+ TEXT(";way[landuse~\"^(forest|grass|meadow|farmland|orchard|farmyard|recreation_ground|cemetery|vineyard|plant_nursery)$\"]") + Near
-		+ TEXT(";relation[landuse~\"^(forest|farmland|orchard)$\"]") + Near + TEXT(";way[leisure~\"^(park|garden|pitch|golf_course)$\"]") + Near
+		+ TEXT(";way[natural~\"^(water|wood|tree_row|scrub|heath|beach|sand|bare_rock|scree|wetland|grassland)$\"]") + Near
+		+ TEXT(";relation[natural~\"^(water|wood|scrub|heath|beach|sand|bare_rock|scree|wetland|grassland)$\"]") + Near
+		+ TEXT(";way[waterway~\"^(riverbank|river|stream|canal)$\"]") + Near + TEXT(";way[landuse~\"") + Land + TEXT("\"]") + Near + TEXT(";relation[landuse~\"") + Land + TEXT("\"]") + Near
+		+ TEXT(";way[leisure~\"^(park|garden|pitch|golf_course)$\"]") + Near + TEXT(";relation[leisure~\"^(park|garden|golf_course)$\"]") + Near
 		+ TEXT(";node[natural=tree]") + Near + TEXT(";way[natural=coastline]") + Wide + TEXT(";);out geom;");
 }
 
@@ -837,25 +909,12 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 	TArray<uint8> Cover;
 	Cover.Init(Ground, Cells * Cells);
 	const auto CellOf = [Cells](double V) { return FMath::Clamp(FMath::FloorToInt32((V + NearHalf) / NearStep), 0, Cells - 1); };
-	const auto Paint = [&](const FLine& P, ECover What)
-	{
-		const FBox2D Box(P);
-		for (int32 I = CellOf(Box.Min.X); I <= CellOf(Box.Max.X); ++I)
-		{
-			for (int32 J = CellOf(Box.Min.Y); J <= CellOf(Box.Max.Y); ++J)
-			{
-				if (Inside(P, FVector2D(-NearHalf + I * NearStep + 10.0, -NearHalf + J * NearStep + 10.0)))
-				{
-					Cover[I * Cells + J] = What;
-				}
-			}
-		}
-	};
 	TArray<FHouse> Houses;
 	TArray<FRoad> Roads;
 	TArray<FStreet> Streets;
 	TArray<FLine> Water;
-	TArray<TPair<FLine, double>> Woods;
+	TArray<FPatch> Patches;
+	TArray<FLine> TreeRows;
 	const TUniquePtr<FTaken> Taken = MakeUnique<FTaken>();
 	for (const FThing& Thing : Things)
 	{
@@ -873,7 +932,7 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 			for (const FLine& Ring : Thing.Rings)
 			{
 				FLine P;
-				if (!Outline(Ring, 0.7, 16, P))
+				if (!Outline(Ring, 0.7, FMath::Abs(Area(Ring)) > 8000.0 ? 48 : 16, P))
 				{
 					continue;
 				}
@@ -883,7 +942,7 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 					Middle += Corner / P.Num();
 				}
 				const double Size = Area(P);
-				if (Size < 9.0 || Size > 40000.0 || Middle.GetAbsMax() > Half || (bSea && Near.Sample(Middle.X, Middle.Y) < Sea - 1.0))
+				if (Size < 9.0 || Size > 250000.0 || Middle.GetAbsMax() > Half || (bSea && Near.Sample(Middle.X, Middle.Y) < Sea - 1.0))
 				{
 					continue;
 				}
@@ -911,7 +970,6 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 					break;
 				}
 			}
-			const bool bHomes = Highway == TEXT("residential") || Highway == TEXT("living_street") || Highway == TEXT("unclassified") || Highway == TEXT("tertiary");
 			for (const FLine& Piece : CutLine(Thing.Rings[0], NearHalf - 2.0))
 			{
 				FLine P = Thin(Piece, 0.5);
@@ -928,7 +986,7 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 				}
 				if (P.Num() > 1)
 				{
-					Roads.Add({Kind.Class, Width, MoveTemp(P), bHomes});
+					Roads.Add({Kind.Class, Width, MoveTemp(P)});
 				}
 			}
 		}
@@ -957,6 +1015,20 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 		else
 		{
 			const FString What = Thing.Tag(TEXT("natural")) + TEXT(" ") + Thing.Tag(TEXT("landuse")) + TEXT(" ") + Thing.Tag(TEXT("leisure"));
+			if (Matches(What, TEXT("tree_row")))
+			{
+				TreeRows.Append(CutLine(Thing.Rings[0], NearHalf - 3.0));
+				continue;
+			}
+			TArray<FLine> Holes;
+			for (FLine Ring : Thing.Holes)
+			{
+				FLine P;
+				if (Cut(Ring, NearHalf - 1.5) && Outline(MoveTemp(Ring), 1.5, 60, P) && Area(P) > 60.0)
+				{
+					Holes.Add(MoveTemp(P));
+				}
+			}
 			for (FLine Ring : Thing.Rings)
 			{
 				FLine P;
@@ -964,26 +1036,52 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 				{
 					continue;
 				}
-				const auto Wooded = [&](ECover Kind, double Each)
+				const auto Lay = [&](ECover Kind, double Each)
 				{
-					Paint(P, Kind);
-					Woods.Emplace(P, Each);
+					Patches.Add({static_cast<uint8>(Kind), Each, Area(P), P, Holes});
 				};
 				if (Matches(What, TEXT("\\bwater\\b")) || Waterway == TEXT("riverbank"))
 				{
 					if (!bDesert || Thing.Tag(TEXT("intermittent")) != TEXT("yes"))
 					{
+						for (const FLine& Hole : Holes)
+						{
+							if (Inside(P, Hole[0]))
+							{
+								Punch(P, Hole);
+							}
+						}
 						Water.Add(P);
 					}
 				}
-				else if (Matches(What, TEXT("wood|forest"))) { Wooded(Forest, 90.0); }
-				else if (Matches(What, TEXT("scrub|wetland"))) { Wooded(Grass, 260.0); }
-				else if (Matches(What, TEXT("orchard|plant_nursery|vineyard"))) { Wooded(Farm, 110.0); }
-				else if (Matches(What, TEXT("farm"))) { Paint(P, Farm); }
-				else if (Matches(What, TEXT("park|garden|cemetery"))) { Wooded(Grass, 220.0); }
-				else if (Matches(What, TEXT("grass|meadow|pitch|recreation|golf"))) { Paint(P, Grass); }
-				else if (Matches(What, TEXT("beach|sand"))) { Paint(P, Sand); }
-				else if (Matches(What, TEXT("rock|scree"))) { Paint(P, Rock); }
+				else if (Matches(What, TEXT("wood|forest"))) { Lay(Forest, 80.0); }
+				else if (Matches(What, TEXT("scrub"))) { Lay(Grass, 260.0); }
+				else if (Matches(What, TEXT("orchard|plant_nursery"))) { Lay(Farm, 110.0); }
+				else if (Matches(What, TEXT("farm|vineyard|allotments"))) { Lay(Farm, 0.0); }
+				else if (Matches(What, TEXT("park|garden|cemetery"))) { Lay(Grass, 350.0); }
+				else if (Matches(What, TEXT("grass|meadow|pitch|recreation|golf|village_green|heath|wetland"))) { Lay(Grass, 0.0); }
+				else if (Matches(What, TEXT("beach|sand"))) { Lay(Sand, 0.0); }
+				else if (Matches(What, TEXT("rock|scree"))) { Lay(Rock, 0.0); }
+			}
+		}
+	}
+	// The large ones first: a copse in a field and a pitch in a park lie on top. Owner says whose ground a square is
+	Patches.Sort([](const FPatch& A, const FPatch& B) { return A.Size > B.Size; });
+	TArray<int32> Owner;
+	Owner.Init(INDEX_NONE, Cells * Cells);
+	for (int32 Index = 0; Index < Patches.Num(); ++Index)
+	{
+		const FPatch& Patch = Patches[Index];
+		const FBox2D Box(Patch.P);
+		for (int32 I = CellOf(Box.Min.X); I <= CellOf(Box.Max.X); ++I)
+		{
+			for (int32 J = CellOf(Box.Min.Y); J <= CellOf(Box.Max.Y); ++J)
+			{
+				if (Patch.Has(FVector2D(-NearHalf + I * NearStep + 10.0, -NearHalf + J * NearStep + 10.0)))
+				{
+					Cover[I * Cells + J] = Patch.Kind;
+					Owner[I * Cells + J] = Index;
+				}
 			}
 		}
 	}
@@ -998,66 +1096,16 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 
 	FRandomStream Random(GetTypeHash(FMath::RoundToInt32(Order.Lat * 10000.0)) ^ GetTypeHash(FMath::RoundToInt32(Order.Lon * 10000.0)));
 
-	// In many towns nobody has drawn the houses yet, only the streets. Then there are some along them, one for each plot
-	double Street = 0.0;
-	for (const FRoad& Road : Roads)
-	{
-		for (int32 K = 1; Road.bHomes && K < Road.P.Num(); ++K)
-		{
-			Street += ((Road.P[K] + Road.P[K - 1]) * 0.5).GetAbsMax() < Half ? FVector2D::Distance(Road.P[K], Road.P[K - 1]) : 0.0;
-		}
-	}
-	if (Houses.Num() < Street / 12.0 * 0.22)
-	{
-		for (const FRoad& Road : Roads)
-		{
-			for (int32 K = 1; Road.bHomes && K < Road.P.Num(); ++K)
-			{
-				const FVector2D Way = Road.P[K] - Road.P[K - 1], Along = Way.GetSafeNormal();
-				for (double D = 10.0; D < Way.Size() - 6.0; D += 23.0)
-				{
-					for (const double Side : {-1.0, 1.0})
-					{
-						if (Random.FRand() < 0.12f || Houses.Num() >= MostHouses)
-						{
-							continue;
-						}
-						const FVector2D Across = FVector2D(-Along.Y, Along.X) * Side;
-						const double Wide = Random.FRandRange(4.5f, 7.f), Deep = Random.FRandRange(4.f, 5.5f);
-						const FVector2D Middle = Road.P[K - 1] + Along * (D + Random.FRandRange(-2.f, 2.f)) + Across * (Road.Width * 0.5 + Random.FRandRange(6.f, 9.f) + Deep);
-						if (Middle.GetAbsMax() > Half || Wet(Middle) || Cover[CellOf(Middle.X) * Cells + CellOf(Middle.Y)] == Forest)
-						{
-							continue;
-						}
-						bool bFree = true;
-						for (double U = -Wide - 2.0; bFree && U <= Wide + 2.0; U += 1.9)
-						{
-							for (double V = -Deep - 2.0; bFree && V <= Deep + 2.0; V += 1.9)
-							{
-								bFree = Taken->Get(Middle + Along * U + Across * V) == 0;
-							}
-						}
-						FLine P;
-						if (bFree && Outline({Middle - Along * Wide - Across * Deep, Middle + Along * Wide - Across * Deep, Middle + Along * Wide + Across * Deep, Middle - Along * Wide + Across * Deep}, 0.1, 16, P))
-						{
-							Taken->Fill(P, 1, 1.0);
-							Houses.Add({0, HeightOf(FThing(), EPlaceHouse::House, Wide * Deep * 4.0, Biome, Random), MoveTemp(P)});
-							++Answer.Invented;
-						}
-					}
-				}
-			}
-		}
-	}
+	// Only houses that are on the map. Where nobody has drawn any, there are none
 	if (Houses.Num() > MostHouses)
 	{
 		// A big city: those nearest to the address
 		Houses.Sort([](const FHouse& A, const FHouse& B) { return A.P[0].SizeSquared() < B.P[0].SizeSquared(); });
 		Houses.SetNum(MostHouses);
 	}
-	if (Houses.Num() < 12 || Roads.Num() < 3)
+	if (Roads.Num() < 3)
 	{
-		Answer.Problem = TEXT("THERE IS HARDLY ANYTHING HERE. TRY AN ADDRESS IN A TOWN");
+		Answer.Problem = TEXT("THERE ARE NO ROADS HERE. TRY ANOTHER ADDRESS");
 		return Answer;
 	}
 
@@ -1081,7 +1129,7 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 		}
 	}
 
-	// Trees: the real ones, then woods and gardens, then what grows wild here
+	// Trees: the real ones, then woods and parks, then a few where the map says nothing
 	TArray<FTree> Trees;
 	const auto Grow = [&](const FVector2D& At, int32 Kind)
 	{
@@ -1102,29 +1150,63 @@ FPlaceAnswer PlaceMaker::Make(const FPlaceOrder& Order)
 			Grow(Thing.Rings[0][0], bDesert ? 1 : 0);
 		}
 	}
-	for (const TPair<FLine, double>& Wood : Woods)
+	for (const FLine& Row : TreeRows)
 	{
-		const FBox2D Box(Wood.Key);
-		const double Spread = FMath::Sqrt(Wood.Value);
+		double Next = 0.0;
+		for (int32 K = 1; K < Row.Num() && Trees.Num() < MostTrees / 2; ++K)
+		{
+			const double Way = FVector2D::Distance(Row[K - 1], Row[K]);
+			for (; Next < Way; Next += 9.0)
+			{
+				Grow(FMath::Lerp(Row[K - 1], Row[K], Next / Way), Usual());
+			}
+			Next -= Way;
+		}
+	}
+	// If there is more wood than trees, all of it gets thinner, and most of all outside the town
+	constexpr double Outer = 0.45;
+	const auto IsOuter = [](const FVector2D& At) { return At.GetAbsMax() > Half + 60.0; };
+	double Need = 0.0;
+	for (int32 Index = 0; Index < Owner.Num(); ++Index)
+	{
+		if (Owner[Index] != INDEX_NONE && Patches[Owner[Index]].Each > 0.0)
+		{
+			const FVector2D At(-NearHalf + (Index / Cells) * NearStep, -NearHalf + (Index % Cells) * NearStep);
+			Need += NearStep * NearStep / Patches[Owner[Index]].Each * (IsOuter(At) ? Outer : 1.0);
+		}
+	}
+	const double Thinner = FMath::Max(1.0, Need / (MostTrees * 0.9 - Trees.Num()));
+	for (int32 Index = 0; Index < Patches.Num(); ++Index)
+	{
+		const FPatch& Patch = Patches[Index];
+		if (Patch.Each <= 0.0)
+		{
+			continue;
+		}
+		const FBox2D Box(Patch.P);
+		const double Spread = FMath::Sqrt(Patch.Each * Thinner);
 		for (double X = Box.Min.X; X < Box.Max.X; X += Spread)
 		{
-			for (double Y = Box.Min.Y; Y < Box.Max.Y && Trees.Num() < MostTrees * 7 / 10; Y += Spread)
+			for (double Y = Box.Min.Y; Y < Box.Max.Y && Trees.Num() < MostTrees; Y += Spread)
 			{
 				const FVector2D At(X + (Random.FRand() - 0.5) * Spread, Y + (Random.FRand() - 0.5) * Spread);
-				if (Inside(Wood.Key, At))
+				// Not where something smaller lies on top
+				if ((IsOuter(At) && Random.FRand() > Outer) || Owner[CellOf(At.X) * Cells + CellOf(At.Y)] > Index || !Patch.Has(At))
 				{
-					Grow(At, Usual());
+					continue;
 				}
+				Grow(At, Usual());
 			}
 		}
 	}
-	const int32 Wild = bDesert ? 900 : bSnow ? 700 : bJungle ? 5000 : 2600;
+	// Fields and meadows stay empty: only where the map is blank, and in the yards
+	const int32 Wild = bDesert ? 900 : bSnow ? 500 : bJungle ? 5000 : 1200;
 	for (int32 I = 0; I < Wild && Trees.Num() < MostTrees; ++I)
 	{
 		const FVector2D At((Random.FRand() * 2.0 - 1.0) * NearHalf, (Random.FRand() * 2.0 - 1.0) * NearHalf);
-		const uint8 Here = Cover[CellOf(At.X) * Cells + CellOf(At.Y)];
-		const float Dice = Random.FRand();
-		if ((Here == Sand && !bJungle) || (Here == Yard && Dice > 0.5f) || (Here == Farm && Dice > 0.25f))
+		const int32 Cell = CellOf(At.X) * Cells + CellOf(At.Y);
+		const uint8 Here = Cover[Cell];
+		if (Owner[Cell] != INDEX_NONE || (Here == Sand && !bJungle) || (Here == Yard && Random.FRand() > 0.5f))
 		{
 			continue;
 		}

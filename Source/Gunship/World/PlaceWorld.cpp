@@ -72,6 +72,11 @@ bool APlaceWorld::WaterSurface(const FVector& At, double& Z) const
 	return IsReady() && Built && Built->Grid.WaterSurface(Built->Data, FVector2D(At), Z);
 }
 
+bool APlaceWorld::WaterUnder(const FVector& At, double& Z) const
+{
+	return IsReady() && Built && Built->Grid.WaterSurface(Built->Data, FVector2D(At), Z, true);
+}
+
 float APlaceWorld::GroundZ(double X, double Y) const
 {
 	return Built ? static_cast<float>(Built->Data.GroundZ(X, Y)) : 0.f;

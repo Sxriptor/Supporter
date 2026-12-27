@@ -18,7 +18,8 @@ protected:
 	virtual void Pack(FUnitState& Out) const override;
 	virtual void Unpack(const FUnitState& In) override;
 	virtual void Mime(float Dt) override;
-private:
+	/** Floats on the water for one small step: heave, trim and heel. Lift raises it above its usual line, cm. */
+	void Bob(const APlaceBase& Place, FVector& P, double Level, double Lift, double H);
 	void Pose(float Dt);
 	void Wake(float Dt);
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Foam;

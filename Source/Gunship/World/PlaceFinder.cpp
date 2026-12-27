@@ -358,8 +358,8 @@ void UPlaceFinder::Build()
 				Finder->Fail(Answer.Problem);
 				return;
 			}
-			UE_LOG(LogGunship, Log, TEXT("Town %s: %s, %d houses (%d made up), %d roads, %d trees, %d KB, built in %.1f s"), *Id.ToString(), *Answer.Biome, Answer.Houses,
-				Answer.Invented, Answer.Roads, Answer.Trees, Answer.Json.Len() / 1024, Seconds);
+			UE_LOG(LogGunship, Log, TEXT("Town %s: %s, %d houses, %d roads, %d trees, %d KB, built in %.1f s"), *Id.ToString(), *Answer.Biome, Answer.Houses,
+				Answer.Roads, Answer.Trees, Answer.Json.Len() / 1024, Seconds);
 			Finder->Cancel();
 			Finder->PackedId = NAME_None;
 			Finder->OnFound.Broadcast(Id);

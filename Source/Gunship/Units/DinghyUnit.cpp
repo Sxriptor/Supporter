@@ -12,18 +12,22 @@ namespace Dinghy
 	const FLinearColor Rubber(.035f,.044f,.04f), Seam(.014f,.017f,.016f), Deck(.095f,.11f,.08f);
 	const FLinearColor Jacket(.12f,.084f,.05f), Scarf(.47f,.036f,.018f);
 
-	UStaticMesh* Hull()
+	/** Orange and blue, not to be taken for a patrol. */
+	UStaticMesh* Hull(bool bOurs)
 	{
-		return LowPoly::GetMesh(TEXT("PatrolDinghy"), [](FLowPoly& M)
+		return LowPoly::GetMesh(bOurs ? TEXT("PlayerDinghy") : TEXT("PatrolDinghy"), [bOurs](FLowPoly& M)
 		{
-			M.AddBox({-24,0,1},{376,150,20},Rubber);
+			const FLinearColor Tube = bOurs ? FLinearColor(.62f,.17f,.025f) : Dinghy::Rubber;
+			const FLinearColor Coat = bOurs ? FLinearColor(.03f,.10f,.24f) : Dinghy::Jacket;
+			const FLinearColor Cloth = bOurs ? FLinearColor(.12f,.36f,.78f) : Dinghy::Scarf;
+			M.AddBox({-24,0,1},{376,150,20},Tube);
 			M.AddBox({-200,0,23},{12,154,65},Deck);
 			for (int Side : {-1,1})
 			{
 				const double Y = Side*86.;
 				const FVector Curve[] = {{-212,Y,19},{130,Y,19},{184,Y*.78,27},{218,Y*.35,37},{218,0,37}};
 				const double Radii[] = {28,29,29,28,28};
-				M.AddNoodle(Curve,Radii,Rubber,16);
+				M.AddNoodle(Curve,Radii,Tube,16);
 				for (double X : {-165.,-65.,35.,135.})
 				{
 					M.AddBar({X-3,Y,19},{X+3,Y,19},30,30,Seam,16);
@@ -34,38 +38,40 @@ namespace Dinghy
 						M.AddBar({X+50,Y,44},{X+100,Y,51},1.6,1.6,Deck);
 					}
 				}
-				M.AddBar({-210,Y,19},{-244,Y,19},28,9,Rubber,16);
+				M.AddBar({-210,Y,19},{-244,Y,19},28,9,Tube,16);
 			}
 			for (double X : {-141.,65.}) M.AddBox({X,0,42},{40,148,8},Deck);
 			M.AddBox({-35,0,30},{62,62,38},Deck);
 			for (double X : {-55.,-15.}) M.AddBox({X,0,50},{6,64,3},Seam);
 			// Coxswain faces forward with one arm aft on the port tiller.
-			M.AddEgg({-141,0,78},{19,24,33},Jacket);
-			M.AddEgg({-140,0,121},{14,13,16},Scarf);
-			M.AddEgg({-142,0,131},{16,15,10},Rubber);
-			M.AddBar({-140,-20,96},{-161,-32,69},8,6,Jacket);
-			M.AddBar({-140,20,96},{-109,26,62},8,6,Jacket);
+			M.AddEgg({-141,0,78},{19,24,33},Coat);
+			M.AddEgg({-140,0,121},{14,13,16},Cloth);
+			M.AddEgg({-142,0,131},{16,15,10},Tube);
+			M.AddBar({-140,-20,96},{-161,-32,69},8,6,Coat);
+			M.AddBar({-140,20,96},{-109,26,62},8,6,Coat);
 			for (double Y : {-12.,12.,-56.,-32.,32.,56.})
 			{
 				const double X = FMath::Abs(Y)<20 ? -141 : 65;
-				M.AddBar({X,Y,53},{X+38,Y,53},11,9,Jacket);
-				M.AddBar({X+38,Y,53},{X+31,Y,18},9,7,Jacket);
+				M.AddBar({X,Y,53},{X+38,Y,53},11,9,Coat);
+				M.AddBar({X+38,Y,53},{X+31,Y,18},9,7,Coat);
 				M.AddBox({X+38,Y,17},{25,15,12},Seam);
 			}
 		});
 	}
 
-	UStaticMesh* Rifleman()
+	UStaticMesh* Rifleman(bool bOurs)
 	{
-		return LowPoly::GetMesh(TEXT("DinghyGunner"), [](FLowPoly& M)
+		return LowPoly::GetMesh(bOurs ? TEXT("PlayerDinghyGunner") : TEXT("DinghyGunner"), [bOurs](FLowPoly& M)
 		{
-			M.AddEgg({0,0,26},{19,23,32},Jacket);
+			const FLinearColor Coat = bOurs ? FLinearColor(.03f,.10f,.24f) : Dinghy::Jacket;
+			const FLinearColor Cloth = bOurs ? FLinearColor(.12f,.36f,.78f) : Dinghy::Scarf;
+			M.AddEgg({0,0,26},{19,23,32},Coat);
 			M.AddBox({4,0,33},{34,43,36},Deck);
-			M.AddEgg({3,0,68},{14,13,16},Scarf);
+			M.AddEgg({3,0,68},{14,13,16},Cloth);
 			M.AddEgg({1,0,78},{16,16,10},Rubber);
 			M.AddBox({15,0,70},{6,23,7},Seam);
-			M.AddBar({0,18,44},{31,9,44},8,6,Jacket);
-			M.AddBar({0,-18,44},{51,7,48},8,6,Jacket);
+			M.AddBar({0,18,44},{31,9,44},8,6,Coat);
+			M.AddBar({0,-18,44},{51,7,48},8,6,Coat);
 			M.AddEgg({31,9,45},{7,6,7},Rubber);
 			M.AddEgg({51,7,48},{7,6,6},Rubber);
 			M.AddBox({37,10,53},{62,9,10},Seam);
@@ -110,7 +116,7 @@ void ADinghyUnit::Setup(AUnitForce& OwnerForce, EUnitKind Type, ETeam Side, int3
 #endif
 	Health = MaxHealth = 120;
 	SetBox({238,112,69});
-	AddPart(Base,Dinghy::Hull(),FVector::ZeroVector,.22f,true);
+	AddPart(Base,Dinghy::Hull(Side == ETeam::Friendly),FVector::ZeroVector,.22f,true);
 	Motor = AddPart(Base,LowPoly::GetMesh(TEXT("DinghyOutboard"),[](FLowPoly& M)
 	{
 		M.AddBox({0,0,56},{50,44,52},Dinghy::Seam);
@@ -121,7 +127,7 @@ void ADinghyUnit::Setup(AUnitForce& OwnerForce, EUnitKind Type, ETeam Side, int3
 		M.AddBox({-25,0,-37},{5,10,48},Dinghy::Deck);
 		M.AddBar({15,-16,62},{65,-32,69},5,4,Dinghy::Rubber);
 	}),{-226,0,0},.93f,true);
-	for (double Y : {-44.,44.}) Gunners.Add(AddPart(Base,Dinghy::Rifleman(),{65,Y,53},.86f,true));
+	for (double Y : {-44.,44.}) Gunners.Add(AddPart(Base,Dinghy::Rifleman(Side == ETeam::Friendly),{65,Y,53},.86f,true));
 }
 
 bool ADinghyUnit::CanFloat(const APlaceBase& Place, const FVector& At, double Heading, double& Z)
@@ -210,24 +216,7 @@ void ADinghyUnit::Live(float Dt)
 		}
 		else P = Next;
 		Yaw = float(FRotator::NormalizeAxis(Heading));
-		// Damped heave around loaded draft, with planing lift and a short wind swell.
-		const auto HeightAt = [&](const FVector& Offset)
-		{
-			const FVector Probe = P + Offset;
-			double Height = Level;
-			Place->WaterSurface(Probe,Height);
-			return Height + 3.*FMath::Sin(Probe.X*.006+Probe.Y*.003-Clock*2.4);
-		};
-		const FVector Beam(-Forward.Y,Forward.X,0);
-		const double Bow = HeightAt(Forward*180.), Stern = HeightAt(Forward*-180.);
-		const double Port = HeightAt(Beam*-90.), Starboard = HeightAt(Beam*90.);
-		const double Waterline = (Bow+Stern+Port+Starboard)*.25 + Speed*.007;
-		const double Slope = FMath::RadiansToDegrees(FMath::Atan2(Bow-Stern,360.));
-		const double CrossSlope = FMath::RadiansToDegrees(FMath::Atan2(Port-Starboard,180.));
-		Rise += ((Waterline-P.Z)*64.-Rise*13.)*H;
-		P.Z += Rise*H;
-		Trim += (Speed*.005+Slope-Trim)*(1.-FMath::Exp(-4.*H));
-		Heel += (-TurnRate*Speed*.00022+CrossSlope-Heel)*(1.-FMath::Exp(-5.*H));
+		Bob(*Place,P,Level,0.,H);
 	}
 	SetActorLocationAndRotation(P,FRotator(Trim,Yaw,Heel));
 	AGroundUnit* Enemy = Target.Get();
@@ -255,6 +244,29 @@ void ADinghyUnit::Live(float Dt)
 	if (Way.Size()<10500 && FVector::DotProduct(Gun.GetUnitAxis(EAxis::X),Way.GetSafeNormal())>.96 &&
 		GetForce().CanSee(Muzzle,Enemy->GetChest(),this))
 		GetForce().FireBullet(*this,Muzzle,*Enemy,.027f,9.f);
+}
+
+void ADinghyUnit::Bob(const APlaceBase& Place, FVector& P, double Level, double Lift, double H)
+{
+	// Damped heave around loaded draft, with planing lift and a short wind swell.
+	const FVector Forward = FRotator(0,Yaw,0).Vector();
+	const auto HeightAt = [&](const FVector& Offset)
+	{
+		const FVector Probe = P + Offset;
+		double Height = Level;
+		Place.WaterSurface(Probe,Height);
+		return Height + 3.*FMath::Sin(Probe.X*.006+Probe.Y*.003-Clock*2.4);
+	};
+	const FVector Beam(-Forward.Y,Forward.X,0);
+	const double Bow = HeightAt(Forward*180.), Stern = HeightAt(Forward*-180.);
+	const double Port = HeightAt(Beam*-90.), Starboard = HeightAt(Beam*90.);
+	const double Waterline = (Bow+Stern+Port+Starboard)*.25 + Speed*.007 + Lift;
+	const double Slope = FMath::RadiansToDegrees(FMath::Atan2(Bow-Stern,360.));
+	const double CrossSlope = FMath::RadiansToDegrees(FMath::Atan2(Port-Starboard,180.));
+	Rise += ((Waterline-P.Z)*64.-Rise*13.)*H;
+	P.Z += Rise*H;
+	Trim += (FMath::Min(Speed*.005,7.)+Slope-Trim)*(1.-FMath::Exp(-4.*H));
+	Heel += (FMath::Clamp(-TurnRate*Speed*.00022,-16.,16.)+CrossSlope-Heel)*(1.-FMath::Exp(-5.*H));
 }
 
 void ADinghyUnit::Wake(float Dt)

@@ -357,7 +357,12 @@ void AMissionDirector::StartMission()
 	{
 		FieldOp = EFieldOp::Van;
 	}
+	else if (Mode == 5 && GetNetMode() == NM_Standalone)
+	{
+		FieldOp = EFieldOp::Boat;
+	}
 	Reports = 0;
+	const bool bWantedBoat = Mode == 5;
 	if (IsJob() && !StartJob())
 	{
 		UE_LOG(LogGunship, Warning, TEXT("No room for this mission here, it is an escort instead"));
@@ -382,10 +387,10 @@ void AMissionDirector::StartMission()
 			const FVector Anchor = Try % 2 ? Start : Goals[0];
 			const FVector Candidate = Anchor + FRotator(0, Patrol.FRandRange(-180.f,180.f), 0).Vector() * Patrol.FRandRange(6500.f,22000.f);
 			if (FVector::Dist2D(Candidate,Start)<6500.) continue;
-			if (AUnitBase* Boat = Hub->Force->SpawnUnit(EUnitKind::Dinghy, ETeam::Hostile, Candidate))
+			if (AUnitBase* Launch = Hub->Force->SpawnUnit(EUnitKind::Dinghy, ETeam::Hostile, Candidate))
 			{
 				bLaunched = true;
-				UE_LOG(LogGunship, Display, TEXT("Patrol dinghy afloat at %s"), *Boat->GetActorLocation().ToString());
+				UE_LOG(LogGunship, Display, TEXT("Patrol dinghy afloat at %s"), *Launch->GetActorLocation().ToString());
 			}
 		}
 		if (!bLaunched) UE_LOG(LogGunship, Log, TEXT("No patrol launch near route"));
@@ -406,6 +411,13 @@ void AMissionDirector::StartMission()
 		LastVision = Hub->Plane->GetView().Vision;
 	}
 	Hub->SetPhase(EMissionPhase::Briefing);
+	if (bWantedBoat && FieldOp != EFieldOp::Boat)
+	{
+		// Before the briefing, which waits for it
+		LegTime = -7.f;
+		Tell(TEXT("COMMANDER"), GetNetMode() == NM_Standalone ? TEXT("No water here that a boat could use, so you get the gunship. Pick a place with a river, a lake or the sea.")
+			: TEXT("The boat is for one player alone. You get the gunship."));
+	}
 }
 
 void AMissionDirector::SpawnSquad()
@@ -1348,7 +1360,7 @@ int32 AMissionDirector::CountNear(float Distance) const
 void AMissionDirector::Say(FName Line, float Pause)
 {
 	// The gunship's crew is not on this radio
-	if (Driver)
+	if (Driver || Skipper)
 	{
 		return;
 	}

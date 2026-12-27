@@ -20,7 +20,7 @@ class ADriveVan : public APlaneBase
 
 public:
 	ADriveVan();
-	/** The player at this screen sits in a van. */
+	/** The player at this screen sits in a van or a boat. */
 	static bool IsDriving(const UObject* Context);
 	/** The inside of the van, for whoever sits in front. */
 	static UStaticMesh* GetCabMesh();

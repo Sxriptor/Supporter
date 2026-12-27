@@ -60,6 +60,26 @@ namespace MenuLocal
 		{TEXT("1 2 3 / WHEEL"), TEXT("CHOOSE THE GUNSHIP'S GUN")},
 		{TEXT("F"), TEXT("MARK A TARGET FOR IT")},
 		{TEXT("[ ] / ESC"), TEXT("HELMET CAMERA / PAUSE")}};
+	static const TCHAR* const BoatKeys[9][2] = {
+		{TEXT("W / S"), TEXT("GAS / BRAKE, REVERSE")},
+		{TEXT("A / D"), TEXT("STEER")},
+		{TEXT("SHIFT"), TEXT("BOOST")},
+		{TEXT("MOUSE"), TEXT("AIM")},
+		{TEXT("LEFT BUTTON"), TEXT("FIRE")},
+		{TEXT("C"), TEXT("LOOK BACK")},
+		{TEXT("L"), TEXT("SEARCHLIGHT")},
+		{TEXT("N"), TEXT("NIGHT VISION")},
+		{TEXT("ESC / P"), TEXT("PAUSE")}};
+	static const TCHAR* const PadBoatKeys[9][2] = {
+		{TEXT("RT / LT"), TEXT("GAS / BRAKE, REVERSE")},
+		{TEXT("LEFT STICK"), TEXT("STEER")},
+		{TEXT("A"), TEXT("BOOST")},
+		{TEXT("RIGHT STICK"), TEXT("AIM")},
+		{TEXT("RB"), TEXT("FIRE")},
+		{TEXT("RIGHT STICK CLICK"), TEXT("LOOK BACK")},
+		{TEXT("X"), TEXT("SEARCHLIGHT")},
+		{TEXT("D-PAD UP"), TEXT("NIGHT VISION")},
+		{TEXT("MENU BUTTON"), TEXT("PAUSE")}};
 	static const TCHAR* const HelicopterKeys[9][2] = {
 		{TEXT("SHIFT / SPACE"), TEXT("COLLECTIVE UP / DOWN")},
 		{TEXT("MOUSE, W S, Q E"), TEXT("PITCH AND ROLL")},
@@ -288,25 +308,30 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 	};
 
 	const TWeakObjectPtr<UGunshipSettings> Settings = UGunshipSettings::Get(Player.Get());
-	const auto Role = [this, Choice, Settings]
+	// The boat is a role with one mission, for one player alone
+	const auto Boat = [this, Settings] { return !bGuest && Settings.IsValid() && Settings->FieldOp == 5; };
+	const auto Role = [this, Choice, Settings, Boat]
 	{
 		if (IConsoleVariable* Air = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Air")))
 		{
 			const bool Foot = IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground")) != nullptr;
 			Choice(TEXT("ROLE"),
-				[Settings, Air, Foot]() -> FString
+				[Settings, Air, Foot, Boat]() -> FString
 				{
+					if (Boat()) return TEXT("BOAT");
 					if (Air->GetInt()) return Air->GetInt()==2 ? TEXT("JET") : TEXT("HELICOPTER");
 					return Foot && Settings.IsValid() && Settings->bSquad ? TEXT("SQUAD") : TEXT("GUNNER");
 				},
-				[Settings, Air, Foot](int32 Dir)
+				[this, Settings, Air, Foot, Boat](int32 Dir)
 				{
 					if (!Settings.IsValid()) return;
-					const int32 Count = Foot ? 4 : 3;
-					const int32 Old = Air->GetInt() ? Air->GetInt() : Foot && Settings->bSquad ? 3 : 0;
+					const int32 Roles = Foot ? 4 : 3, Count = Roles + (bGuest || bHosting ? 0 : 1);
+					const int32 Old = Boat() ? Roles : Air->GetInt() ? Air->GetInt() : Foot && Settings->bSquad ? 3 : 0;
 					const int32 Next = (Old + Count + Dir) % Count;
-					Settings->bSquad = Next == 3;
-					Air->Set(Next == 3 ? 0 : Next, ECVF_SetByCode);
+					const bool bWasBoat = Boat();
+					if (Next == Roles || bWasBoat) Settings->FieldOp = Next == Roles ? 5 : 0;
+					Settings->bSquad = Next == 3 && Foot;
+					Air->Set(Next >= 3 || Next == Roles ? 0 : Next, ECVF_SetByCode);
 				});
 		}
 	};
@@ -350,8 +375,9 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 			});
 		Button(TEXT("PLAY AT YOUR ADDRESS"), [this] { OpenPage(EMenuPage::Address); });
 		Choice(TEXT("MISSION"),
-			[Settings]() -> FString
+			[Settings, Boat]() -> FString
 			{
+				if (Boat()) return TEXT("RIVER RUN");
 				const int32 Mode = Settings.IsValid() ? FMath::Clamp(Settings->FieldOp, 0, 4) : 0;
 				if (Mode < 4)
 				{
@@ -361,7 +387,7 @@ void SGunshipMenu::OpenPage(EMenuPage New)
 				const int32 Flown = Air && !Settings->bSquad ? Air->GetInt() : 0;
 				return Flown == 2 ? TEXT("LAST LIGHT") : Flown == 1 ? TEXT("ONE SEAT LEFT") : Settings->bSquad ? TEXT("WRONG TURN") : TEXT("PILOTS OR SQUAD");
 			},
-			[Settings](int32 Way) { if (Settings.IsValid()) { Settings->FieldOp = (FMath::Clamp(Settings->FieldOp, 0, 4) + Way + 5) % 5; } });
+			[Settings, Boat](int32 Way) { if (Settings.IsValid() && !Boat()) { Settings->FieldOp = (FMath::Clamp(Settings->FieldOp, 0, 4) + Way + 5) % 5; } });
 		Choice(TEXT("ENEMIES"),
 			[Settings]() -> FString { return Settings.IsValid() && Settings->bZombies ? TEXT("ZOMBIES") : TEXT("MILITARY"); },
 			[Settings](int32) { if (Settings.IsValid()) Settings->bZombies = !Settings->bZombies; });
@@ -915,7 +941,8 @@ int32 SGunshipMenu::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	else if (Page == EMenuPage::Controls)
 	{
 		Title = TEXT("CONTROLS");
-		Under = TEXT("YOU ARE THE GUNNER, THE PLANE FLIES ITSELF");
+		const UGunshipSettings* Mine = UGunshipSettings::Get(Player.Get());
+		Under = Mine && Mine->FieldOp == 5 ? TEXT("YOU HAVE THE TILLER, YOUR CREW HAS THE RIFLES") : TEXT("YOU ARE THE GUNNER, THE PLANE FLIES ITSELF");
 	}
 	else if (Page == EMenuPage::Pause)
 	{
@@ -1078,8 +1105,9 @@ void SGunshipMenu::DrawControls(FSensorPaint& Pen) const
 	const UGunshipSettings* Settings = UGunshipSettings::Get(Player.Get());
 	const int32 Flies = UAirSession::GetWish();
 	const bool bSquad = Settings && Settings->bSquad && IConsoleManager::Get().FindConsoleVariable(TEXT("Gunship.Ground"));
-	const auto& Board = Flies == 1 ? HelicopterKeys : Flies == 2 ? JetKeys : bSquad ? SquadKeys : Keys;
-	const auto& Pad = Flies == 1 ? PadHelicopterKeys : Flies == 2 ? PadJetKeys : bSquad ? PadSquadKeys : PadKeys;
+	const bool bBoat = Settings && Settings->FieldOp == 5;
+	const auto& Board = bBoat ? BoatKeys : Flies == 1 ? HelicopterKeys : Flies == 2 ? JetKeys : bSquad ? SquadKeys : Keys;
+	const auto& Pad = bBoat ? PadBoatKeys : Flies == 1 ? PadHelicopterKeys : Flies == 2 ? PadJetKeys : bSquad ? PadSquadKeys : PadKeys;
 	const auto& Shown = PadInput::bInUse ? Pad : Board;
 	float Y = 370.f;
 	for (int32 Line = 0; Line < 9; ++Line)
@@ -1134,8 +1162,8 @@ void SGunshipMenu::DrawAddress(FSensorPaint& Pen) const
 	const TCHAR* const Lines[] = {
 		TEXT("STREET, TOWN, COUNTRY. ANY ADDRESS ON EARTH."),
 		TEXT("HOUSES STAND WHERE THE REAL ONES ARE. THEY DO NOT LOOK"),
-		TEXT("LIKE THEM. WHERE THE MAP HAS NO HOUSES THEY ARE MADE UP."),
-		TEXT("THE ADDRESS GOES TO OPENSTREETMAP TO FIND IT, AND IS NOT"),
+		TEXT("LIKE THEM. NOTHING IS MADE UP: WHAT IS MISSING ON THE MAP"),
+		TEXT("IS MISSING HERE. THE ADDRESS GOES TO OPENSTREETMAP, IS NOT"),
 		TEXT("SAVED. FRIENDS WHO JOIN YOU THERE SEE THE STREETS.")};
 	float Y = 370.f;
 	for (const TCHAR* Line : Lines)
